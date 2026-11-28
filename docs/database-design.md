@@ -166,3 +166,57 @@ Ghi vết các hành động quan trọng của hệ thống (tạo đề, duy�
    - Khi `participant.status === 'SUBMITTED'`, API `PUT /answers` sẽ từ chối ngay lập tức với mã lỗi `409 INVALID_STATE`.
 3. **Mã phòng thi an toàn:**
    - Mã phòng `joinCode` được lưu kèm một chuỗi băm SHA-256 (`joinCodeHash`). Tìm kiếm phòng thi bằng hash để tối ưu hiệu năng và an toàn index.
+
+---
+
+## 4. Đề 4 kỹ năng Nghe – Nói – Đọc – Viết
+
+Các thay đổi đều là **cộng thêm** (bảng mới, cột nullable hoặc có giá trị mặc định, giá trị enum mới), nên `prisma db push` chạy được trên database đang có dữ liệu mà không mất gì.
+
+### 4.1. Enum mới / mở rộng
+
+- `QuestionType`: thêm `SHORT_ANSWER` (điền từ, chấm tự động) và `SPEAKING` (ghi âm, chấm tay).
+- `Skill`: `GENERAL` (Kiến thức ngôn ngữ), `LISTENING`, `READING`, `WRITING`, `SPEAKING`.
+- `MediaKind`: `SECTION_AUDIO`, `SECTION_IMAGE`, `RECORDING`.
+
+### 4.2. Bảng `exam_sections`
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | UUID | Khoá chính |
+| `examId` | UUID | FK → `exams`, xoá theo kỳ thi |
+| `skill` | `Skill` | Không đổi được sau khi tạo |
+| `title`, `instructions` | TEXT | Tên và hướng dẫn của phần |
+| `position` | INT | Thứ tự; duy nhất theo `(examId, position)` |
+| `passage` | TEXT? | Bài đọc / đoạn văn dùng chung |
+| `maxPlays` | INT (2) | Phần Nghe: số lượt nghe, 0 = không giới hạn |
+| `allowSeek` | BOOLEAN (false) | Phần Nghe: cho tua hay không |
+| `durationSeconds` | INT? | Dự phòng cho đồng hồ riêng từng phần, chưa dùng |
+
+### 4.3. Bảng `exam_media`
+
+Audio của phần Nghe, ảnh minh hoạ của phần và bản ghi âm của thí sinh.
+
+| Cột | Ghi chú |
+|---|---|
+| `examId` | FK → `exams` (cascade) |
+| `sectionId` | FK → `exam_sections` (cascade); duy nhất theo `(sectionId, kind)`: mỗi phần 1 audio, 1 ảnh |
+| `answerId` | FK → `answers` (cascade), duy nhất: mỗi câu trả lời 1 bản ghi |
+| `kind`, `fileName`, `mimeType`, `size`, `durationSeconds` | Thông tin tệp |
+| `storage`, `storageKey`, `data` | Nơi lưu. Hiện tại `storage = "db"`, nội dung nằm ở cột `data` (bytea); để dành cho kho ngoài (S3 / R2) |
+
+Danh sách media không bao giờ đọc cột `data`. Audio/ảnh của đề được cache trong RAM máy chủ (tối đa 64 MB) để cả phòng thi tải cùng lúc chỉ đọc database một lần.
+
+### 4.4. Bảng `listening_plays`
+
+`(participantId, sectionId)` duy nhất, cột `plays` là số lượt đã nghe. Tăng bằng `UPDATE ... WHERE plays < maxPlays` nên hai yêu cầu cùng lúc không thể cùng dùng lượt cuối.
+
+### 4.5. Cột mới ở bảng có sẵn
+
+- `questions`: `sectionId` (null = câu chung), `acceptedAnswers TEXT[]`, `minWords`, `maxWords`, `prepSeconds`, `maxRecordSeconds`, `maxAttempts`, `rubric JSONB` (`[{ name, maxPoints }]`).
+- `answers`: `recordingAttempts INT (0)`, `rubricScores JSONB`, `feedback TEXT`.
+- `submissions`: `skillScores JSONB` (`[{ skill, earned, total, score, pending }]`). Cột `pendingEssays` giữ tên cũ, nghĩa mở rộng thành "số câu chờ chấm tay" (tự luận và Nói).
+
+### 4.6. Dung lượng
+
+Bản ghi âm Opus 32 kbps khoảng 240 KB/phút: một kỳ thi 40 học sinh × 4 câu Nói × 1 phút ≈ 40 MB, cộng audio đề. Safari iOS thường ghi AAC bitrate cao hơn 2–4 lần. Neon gói miễn phí (0,5 GB) chỉ đủ vài kỳ thi có phần Nói, nên theo dõi dung lượng và chuyển media sang kho ngoài khi cần (xem `server/src/lib/storage.ts`).

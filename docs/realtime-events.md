@@ -176,3 +176,15 @@ Mỗi client khi kết nối Socket.IO phải gửi kèm JWT token:
      reconnectionDelayMax: 5000
      ```
    - Khi reconnect thành công, socket tự động phát lại `exam:subscribe` để đăng ký lại vào các room tương ứng.
+
+---
+
+## 5. Đề 4 kỹ năng (Nghe – Nói – Đọc – Viết)
+
+Không thêm sự kiện mới; các sự kiện có sẵn được dùng lại:
+
+- `participant:submitted`, `participant:graded`, `submission:graded`: `pendingEssays` nay là số câu chờ chấm tay gồm cả câu tự luận và câu Nói.
+- `exam:results-published`: học sinh tải lại `GET /api/v1/submissions/current` để thấy điểm tổng và điểm từng kỹ năng.
+- `proctoring:warning`: có thêm `eventType: "LARGE_PASTE"` khi học sinh dán một đoạn văn dài vào bài viết.
+
+Lượt nghe, bản ghi âm và nội dung bài làm không bao giờ được phát qua socket; client đọc lại qua REST khi kết nối lại hoặc tải lại trang.

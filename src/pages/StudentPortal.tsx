@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   ArrowLeft,
@@ -17,20 +17,30 @@ import {
 } from 'lucide-react'
 import { api, toStudentStatus } from '../api/client'
 import { socketClient } from '../api/socket'
-import type { AuthUser, QuestionItem, StudentSession, SubmissionResult } from '../api/types'
+import type { AuthUser, QuestionItem, RecordingInfo, StudentSection, StudentSession, SubmissionResult } from '../api/types'
 import { ExamlyLogo } from '../components/Logo'
+import { DeviceCheck } from '../components/skills/DeviceCheck'
+import { ListeningPlayer } from '../components/skills/ListeningPlayer'
+import { MediaImage, ReadingPassage, SkillChip, SkillScores } from '../components/skills/SkillBits'
+import { SpeakingRecorder } from '../components/skills/SpeakingRecorder'
+import { WritingBox } from '../components/skills/WritingBox'
+import { clearMediaCache, studentMediaUrl } from '../lib/examMedia'
 import { useScreenshotGuard, type ScreenshotMethod } from '../lib/lockdown'
 import { formatCountdown, formatPoints, formatScore, statusLabels } from '../lib/format'
 
 type StudentPage = 'loading' | 'join' | 'waiting' | 'exam' | 'result'
 
-type ViolationEvent = 'TAB_HIDDEN' | 'DEVTOOLS_OPEN' | 'SCREENSHOT_ATTEMPT'
+type ViolationEvent = 'TAB_HIDDEN' | 'DEVTOOLS_OPEN' | 'SCREENSHOT_ATTEMPT' | 'LARGE_PASTE'
 
 const violationText: Record<ViolationEvent, { title: string; detail: string }> = {
   TAB_HIDDEN: { title: 'Đã ghi nhận sự kiện rời trang', detail: 'Hệ thống ghi nhận trang thi bị ẩn.' },
   DEVTOOLS_OPEN: { title: 'Đã ghi nhận việc mở công cụ nhà phát triển', detail: 'Hệ thống phát hiện F12 / DevTools được mở trong giờ thi.' },
   SCREENSHOT_ATTEMPT: { title: 'Đã ghi nhận thao tác chụp màn hình', detail: 'Không được chụp màn hình trong giờ thi.' },
+  LARGE_PASTE: { title: 'Đã ghi nhận việc dán đoạn văn dài', detail: 'Hệ thống ghi nhận một đoạn văn dài được dán vào bài làm.' },
 }
+
+// Hết giờ hoặc nộp bài: chờ bản ghi âm đang lưu tối đa chừng này rồi vẫn nộp
+const RECORDING_FLUSH_TIMEOUT_MS = 8000
 
 const escapeXml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
@@ -68,6 +78,8 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
   const [joining, setJoining] = useState(false)
   const [opening, setOpening] = useState(false)
   const [questions, setQuestions] = useState<QuestionItem[]>([])
+  const [sections, setSections] = useState<StudentSection[]>([])
+  const [recordings, setRecordings] = useState<Record<string, RecordingInfo>>({})
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [texts, setTexts] = useState<Record<string, string>>({})
   const [questionIndex, setQuestionIndex] = useState(0)
@@ -83,11 +95,44 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
   textsRef.current = texts
   // Câu tự luận được lưu khi học sinh ngừng gõ một lúc thay vì sau mỗi phím
   const textTimers = useRef(new Map<string, number>())
+  // Câu Nói: hàm "dừng ghi và chờ lưu xong" của từng bản ghi, gọi trước khi nộp bài
+  const recorderFlushes = useRef(new Map<string, () => Promise<void>>())
 
-  const isAnswered = (q: QuestionItem) => (q.type === 'ESSAY' ? Boolean(texts[q.id]?.trim()) : Boolean(answers[q.id]))
+  const isAnswered = (q: QuestionItem) =>
+    q.type === 'SPEAKING'
+      ? Boolean(recordings[q.id])
+      : q.type === 'ESSAY' || q.type === 'SHORT_ANSWER'
+        ? Boolean(texts[q.id]?.trim())
+        : Boolean(answers[q.id])
   const answeredCount = questions.filter(isAnswered).length
-  const hasEssay = questions.some((q) => q.type === 'ESSAY')
+  const hasEssay = questions.some((q) => q.type === 'ESSAY' || q.type === 'SPEAKING')
+  const hasSpeaking = questions.some((q) => q.type === 'SPEAKING')
   const currentQuestion = questions[questionIndex]
+  const currentSection = currentQuestion?.sectionId ? (sections.find((s) => s.id === currentQuestion.sectionId) ?? null) : null
+  const listeningSections = sections.filter((s) => s.skill === 'LISTENING' && s.audio)
+
+  // Danh sách câu bên trái nhóm theo phần (số câu đánh liên tục toàn đề)
+  const navGroups = useMemo(() => {
+    const groups: { key: string; section: StudentSection | null; items: { q: QuestionItem; index: number }[] }[] = []
+    questions.forEach((q, index) => {
+      const last = groups[groups.length - 1]
+      if (last && last.key === (q.sectionId ?? 'general')) last.items.push({ q, index })
+      else groups.push({ key: q.sectionId ?? 'general', section: sections.find((s) => s.id === q.sectionId) ?? null, items: [{ q, index }] })
+    })
+    return groups
+  }, [questions, sections])
+
+  const registerFlush = useCallback((key: string, flush: (() => Promise<void>) | null) => {
+    if (flush) recorderFlushes.current.set(key, flush)
+    else recorderFlushes.current.delete(key)
+  }, [])
+
+  // Dừng các bản ghi đang chạy và chờ lưu xong (có giới hạn thời gian để vẫn nộp được bài)
+  const flushRecordings = () => {
+    const pending = Array.from(recorderFlushes.current.values()).map((flush) => flush().catch(() => undefined))
+    if (!pending.length) return Promise.resolve()
+    return Promise.race([Promise.all(pending).then(() => undefined), new Promise<void>((r) => window.setTimeout(r, RECORDING_FLUSH_TIMEOUT_MS))])
+  }
 
   useEffect(() => {
     onPageChange(pageLabels[page])
@@ -100,6 +145,10 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
     textTimers.current.forEach((timer) => window.clearTimeout(timer))
     textTimers.current.clear()
     setQuestions([])
+    setSections([])
+    setRecordings({})
+    recorderFlushes.current.clear()
+    clearMediaCache('student')
     setAnswers({})
     setTexts({})
     setResult(null)
@@ -118,7 +167,7 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
     setOpening(true)
     try {
       // Lấy đề trước: máy chủ chuyển thí sinh sang IN_PROGRESS khi phát đề
-      const examQuestions = await api.getStudentQuestions(s.examId)
+      const content = await api.getStudentQuestions(s.examId)
       const current = await api.getCurrentSubmission()
       if (current.submitted) {
         setResult(current.submission)
@@ -129,7 +178,10 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
       for (const [questionId, optionId] of Object.entries(current.answers)) {
         if (optionId) saved[questionId] = optionId
       }
-      setQuestions(examQuestions)
+      setQuestions(content.questions)
+      // Lượt nghe do máy chủ đếm: tải lại trang không lấy lại được lượt đã dùng
+      setSections(content.sections.map((sec) => ({ ...sec, playsUsed: Math.max(sec.playsUsed, current.plays?.[sec.id] ?? 0) })))
+      setRecordings(current.recordings ?? {})
       setAnswers(saved)
       setTexts(current.textAnswers ?? {})
       setQuestionIndex(0)
@@ -174,6 +226,7 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
     submittingRef.current = true
     setSubmitting(true)
     try {
+      await flushRecordings()
       await flushTextSaves()
       const submission = await api.submitExam(reason)
       setResult(submission)
@@ -186,7 +239,7 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
           : !submission.resultsPublished
             ? 'Đã nộp bài. Điểm sẽ hiện khi giáo viên công bố.'
             : submission.pendingEssays
-              ? 'Đã nộp bài. Phần tự luận đang chờ giáo viên chấm.'
+              ? 'Đã nộp bài. Phần tự luận / Nói đang chờ giáo viên chấm.'
               : 'Đã nộp bài. Máy chủ đã chấm điểm.'
       )
     } catch (err: any) {
@@ -507,6 +560,9 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
               <strong className={`inline-status ${session.status}`}>{statusLabels[session.status]}</strong>
             </div>
           </div>
+          {session.status !== 'rejected' && (session.skills.includes('LISTENING') || session.skills.includes('SPEAKING')) && (
+            <DeviceCheck needSpeaker={session.skills.includes('LISTENING')} needMic={session.skills.includes('SPEAKING')} />
+          )}
           {canEnter && (
             <button className="button primary full-button" disabled={opening} onClick={() => void openExam(session)}>
               <Play size={17} /> {opening ? 'Đang tải đề thi...' : session.status === 'in_progress' ? 'Tiếp tục làm bài' : 'Vào làm bài thi'}
@@ -562,7 +618,7 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
                     </>
                   )}
                 </strong>
-                <span>{!published ? 'ĐIỂM CHƯA CÔNG BỐ' : result.pendingEssays ? `${result.pendingEssays} CÂU TỰ LUẬN` : 'ĐIỂM SỐ CHÍNH THỨC'}</span>
+                <span>{!published ? 'ĐIỂM CHƯA CÔNG BỐ' : result.pendingEssays ? `${result.pendingEssays} CÂU CHỜ CHẤM` : 'ĐIỂM SỐ CHÍNH THỨC'}</span>
               </div>
               <div className="result-stats">
                 {published && result.correctCount !== null && result.totalQuestions > 0 && (
@@ -570,7 +626,7 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
                     <strong>
                       {result.correctCount}/{result.totalQuestions}
                     </strong>
-                    <span>Trắc nghiệm đúng</span>
+                    <span>Câu tự chấm đúng</span>
                   </div>
                 )}
                 <div>
@@ -578,11 +634,12 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
                   <span>Lượt cảnh báo</span>
                 </div>
               </div>
+              {published && result.skillScores && result.skillScores.length > 0 && <SkillScores scores={result.skillScores} />}
               <p className="muted small-text">
                 {!published
                   ? 'Bài làm đã được lưu và chấm trên máy chủ. Điểm sẽ hiện ở đây và trong mục Bảng điểm khi giáo viên công bố.'
                   : result.pendingEssays
-                  ? 'Phần trắc nghiệm đã được chấm tự động. Điểm chính thức sẽ hiện ở đây ngay khi giáo viên chấm xong phần tự luận.'
+                  ? 'Phần tự chấm đã có điểm. Điểm chính thức sẽ hiện ở đây ngay khi giáo viên chấm xong phần tự luận / Nói.'
                   : result.reason === 'TIMEOUT'
                     ? 'Bài làm được hệ thống tự động nộp khi hết giờ. Kết quả đã được lưu trên máy chủ.'
                     : 'Kết quả đã được chấm và lưu trữ chính thức trên máy chủ.'}
@@ -654,13 +711,27 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
         <div className="exam-body">
           <aside className="question-nav panel">
             <div className="section-kicker">DANH SÁCH CÂU HỎI</div>
-            <div className="question-grid">
-              {questions.map((q, i) => (
-                <button key={q.id} className={`${i === questionIndex ? 'selected' : ''} ${isAnswered(q) ? 'answered' : ''}`} onClick={() => setQuestionIndex(i)}>
-                  {i + 1}
-                </button>
-              ))}
-            </div>
+            {navGroups.map((group) => (
+              <div key={`${group.key}-${group.items[0]!.index}`} className="nav-group">
+                {sections.length > 0 && (
+                  <div className="nav-group-title">
+                    {group.section ? <SkillChip skill={group.section.skill} /> : <span className="nav-group-general">Câu hỏi chung</span>}
+                    {group.section && <span>{group.section.title}</span>}
+                  </div>
+                )}
+                <div className="question-grid">
+                  {group.items.map(({ q, index }) => (
+                    <button
+                      key={q.id}
+                      className={`${index === questionIndex ? 'selected' : ''} ${isAnswered(q) ? 'answered' : ''}`}
+                      onClick={() => setQuestionIndex(index)}
+                    >
+                      {index + 1}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
             <div className="question-legend">
               <span>
                 <i className="legend-current" /> Đang xem
@@ -678,6 +749,53 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
             </div>
           </aside>
 
+          <div className={`question-stage ${currentSection?.passage ? 'split' : ''}`}>
+          {(currentSection || listeningSections.length > 0) && (
+            <section className="section-context panel" hidden={!currentSection}>
+              {currentSection && (
+                <div className="section-intro">
+                  <div className="section-intro-head">
+                    <SkillChip skill={currentSection.skill} />
+                    <span className="section-kicker">
+                      PHẦN {sections.findIndex((s) => s.id === currentSection.id) + 1}/{sections.length}
+                    </span>
+                  </div>
+                  <h3>{currentSection.title}</h3>
+                  {currentSection.instructions && <p className="section-instructions">{currentSection.instructions}</p>}
+                </div>
+              )}
+              {/* Player của mọi phần Nghe luôn được giữ lại để chuyển câu, chuyển phần không làm mất vị trí đang nghe */}
+              {listeningSections.map((sec) => (
+                <div key={sec.id} hidden={sec.id !== currentSection?.id}>
+                  <ListeningPlayer
+                    mediaId={sec.audio!.mediaId}
+                    load={() => studentMediaUrl(sec.audio!.mediaId, sec.audio!.mimeType)}
+                    sizeBytes={sec.audio!.size}
+                    durationSeconds={sec.audio!.durationSeconds}
+                    maxPlays={sec.maxPlays}
+                    playsUsed={sec.playsUsed}
+                    allowSeek={sec.allowSeek}
+                    active={sec.id === currentSection?.id}
+                    notify={notify}
+                    onStartPlay={() =>
+                      api.usePlay(sec.id).then((r) => {
+                        setSections((prev) => prev.map((x) => (x.id === sec.id ? { ...x, playsUsed: r.playsUsed } : x)))
+                        return r.playsUsed
+                      })
+                    }
+                  />
+                </div>
+              ))}
+              {currentSection?.image && (
+                <MediaImage
+                  mediaId={currentSection.image.mediaId}
+                  load={() => studentMediaUrl(currentSection.image!.mediaId, currentSection.image!.mimeType)}
+                  alt={`Hình minh hoạ ${currentSection.title}`}
+                />
+              )}
+              {currentSection?.passage && <ReadingPassage text={currentSection.passage} />}
+            </section>
+          )}
           <section className="question-card panel">
             <div className="question-meta">
               <span className="question-number">
@@ -686,20 +804,54 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
               <span className="topic-chip">{currentQuestion.topic}</span>
             </div>
             <h2>{currentQuestion.text}</h2>
-            {currentQuestion.type === 'ESSAY' ? (
+            {currentQuestion.type === 'SPEAKING' ? (
+              <>
+                <p className="select-hint">Câu Nói • {formatPoints(currentQuestion.points)} điểm. Bản ghi được lưu lên máy chủ ngay khi bạn dừng ghi.</p>
+                <SpeakingRecorder
+                  key={currentQuestion.id}
+                  questionId={currentQuestion.id}
+                  prepSeconds={currentQuestion.prepSeconds ?? 30}
+                  maxRecordSeconds={currentQuestion.maxRecordSeconds ?? 60}
+                  maxAttempts={currentQuestion.maxAttempts ?? 2}
+                  recording={recordings[currentQuestion.id] ?? null}
+                  secondsLeft={secondsLeft}
+                  registerFlush={registerFlush}
+                  onSaved={(saved) => {
+                    // Bản ghi có thể lưu xong sau khi học sinh đã chuyển câu: currentQuestion ở đây là câu đang ghi
+                    const questionId = currentQuestion.id
+                    setRecordings((prev) => ({ ...prev, [questionId]: saved }))
+                    setSaveState('saved')
+                  }}
+                />
+              </>
+            ) : currentQuestion.type === 'SHORT_ANSWER' ? (
+              <>
+                <p className="select-hint">Điền từ / trả lời ngắn • {formatPoints(currentQuestion.points)} điểm. Câu trả lời được tự động lưu khi bạn ngừng gõ.</p>
+                <input
+                  className="short-answer-input"
+                  value={texts[currentQuestion.id] ?? ''}
+                  onChange={(e) => editText(currentQuestion.id, e.target.value)}
+                  placeholder="Nhập câu trả lời..."
+                  maxLength={300}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  aria-label={`Câu trả lời câu ${questionIndex + 1}`}
+                />
+              </>
+            ) : currentQuestion.type === 'ESSAY' ? (
               <>
                 <p className="select-hint">
                   Câu tự luận • {formatPoints(currentQuestion.points)} điểm. Nhập câu trả lời của bạn, bài làm được tự động lưu khi bạn ngừng gõ.
                 </p>
-                <textarea
-                  className="essay-input"
+                <WritingBox
                   value={texts[currentQuestion.id] ?? ''}
-                  onChange={(e) => editText(currentQuestion.id, e.target.value)}
-                  placeholder="Nhập câu trả lời..."
-                  maxLength={10000}
-                  aria-label={`Câu trả lời câu ${questionIndex + 1}`}
+                  onChange={(value) => editText(currentQuestion.id, value)}
+                  minWords={currentQuestion.minWords}
+                  maxWords={currentQuestion.maxWords}
+                  label={`Câu trả lời câu ${questionIndex + 1}`}
+                  onLargePaste={(length) => reportViolation('LARGE_PASTE', { questionId: currentQuestion.id, length })}
                 />
-                <div className="essay-count">{(texts[currentQuestion.id] ?? '').length}/10000 ký tự</div>
               </>
             ) : (
               <>
@@ -734,6 +886,7 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
               )}
             </div>
           </section>
+          </div>
         </div>
       )}
 
@@ -765,8 +918,9 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
             <p>
               Bạn đã trả lời <strong>{answeredCount}/{questions.length}</strong> câu hỏi.{' '}
               {hasEssay
-                ? 'Sau khi nộp, phần trắc nghiệm được chấm ngay, phần tự luận chờ giáo viên chấm. Bài làm không thể sửa.'
+                ? 'Sau khi nộp, phần trắc nghiệm và điền từ được chấm ngay, phần tự luận / Nói chờ giáo viên chấm. Bài làm không thể sửa.'
                 : 'Sau khi nộp, bài thi sẽ được máy chủ chấm điểm ngay và không thể sửa.'}
+              {hasSpeaking && ' Bản ghi âm đang ghi dở sẽ được dừng và lưu trước khi nộp.'}
             </p>
             <div className="modal-actions">
               <button className="button secondary" onClick={() => setShowSubmit(false)}>

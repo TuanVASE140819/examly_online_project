@@ -15,7 +15,14 @@ import type {
   TeacherSubmission,
   UserRoleName,
   ExamStatus,
+  GradeInput,
+  MediaMeta,
   NewQuestionInput,
+  RecordingInfo,
+  SectionInput,
+  StudentExamContent,
+  TeacherExamContent,
+  TeacherSection,
   ParticipantSubmissionDetail,
   QuestionItem,
   Room,
@@ -77,9 +84,22 @@ function mapTeacherQuestion(q: any): TeacherQuestion {
     text: q.prompt,
     points: q.points,
     position: q.position,
-    options: q.options.map((o: any) => ({ id: o.id, text: o.text, position: o.position, isCorrect: o.isCorrect })),
+    options: (q.options ?? []).map((o: any) => ({ id: o.id, text: o.text, position: o.position, isCorrect: o.isCorrect })),
+    sectionId: q.sectionId ?? null,
+    minWords: q.minWords ?? null,
+    maxWords: q.maxWords ?? null,
+    prepSeconds: q.prepSeconds ?? null,
+    maxRecordSeconds: q.maxRecordSeconds ?? null,
+    maxAttempts: q.maxAttempts ?? null,
+    acceptedAnswers: q.acceptedAnswers ?? [],
+    rubric: Array.isArray(q.rubric) ? q.rubric : null,
   }
 }
+
+const mapTeacherContent = (res: { questions: any[]; sections?: TeacherSection[] }): TeacherExamContent => ({
+  questions: res.questions.map(mapTeacherQuestion),
+  sections: res.sections ?? [],
+})
 
 export class ApiError extends Error {
   constructor(message: string, public status?: number, public code?: string) {
@@ -174,20 +194,54 @@ class ApiClient {
 
   // Tệp đính kèm cần token đăng nhập nên không mở bằng đường dẫn trực tiếp được; tải về dạng Blob
   async downloadAttachment(attachmentId: string): Promise<Blob> {
+    return this.downloadBlob(`/attachments/${attachmentId}`, 'user')
+  }
+
+  private async downloadBlob(endpoint: string, auth: 'user' | 'participant'): Promise<Blob> {
+    const token = auth === 'user' ? this.authToken : this.participantToken
     let res: Response
     try {
-      res = await fetch(`${API_BASE}/attachments/${attachmentId}`, {
-        headers: this.authToken ? { Authorization: `Bearer ${this.authToken}` } : {},
-      })
+      res = await fetch(`${API_BASE}${endpoint}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
     } catch {
       throw new ApiError('Không thể kết nối máy chủ để tải tệp.')
     }
     if (!res.ok) {
       const data = await res.json().catch(() => null)
-      if (res.status === 401) this.onUnauthorized?.()
+      if (res.status === 401 && auth === 'user') this.onUnauthorized?.()
       throw new ApiError(data?.message || `Không tải được tệp (HTTP ${res.status})`, res.status, data?.error)
     }
     return res.blob()
+  }
+
+  // Gửi tệp nhị phân bằng XHR để theo dõi được tiến độ tải lên (fetch không báo tiến độ upload)
+  private sendBinary<T>(
+    method: 'PUT' | 'POST',
+    endpoint: string,
+    body: Blob,
+    auth: 'user' | 'participant',
+    onProgress?: (ratio: number) => void
+  ): Promise<T> {
+    const token = auth === 'user' ? this.authToken : this.participantToken
+    return new Promise<T>((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open(method, `${API_BASE}${endpoint}`)
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+      if (onProgress) xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
+      xhr.onerror = () => reject(new ApiError('Mất kết nối khi tải tệp lên. Vui lòng thử lại.'))
+      xhr.onload = () => {
+        let data: any = null
+        try {
+          data = JSON.parse(xhr.responseText)
+        } catch {
+          data = null
+        }
+        if (xhr.status >= 200 && xhr.status < 300) return resolve(data as T)
+        if (xhr.status === 401 && auth === 'user') this.onUnauthorized?.()
+        reject(new ApiError(data?.message || data?.error || `Lỗi máy chủ (HTTP ${xhr.status})`, xhr.status, data?.error))
+      }
+      xhr.send(body)
+    })
   }
 
   // Health
@@ -303,22 +357,92 @@ class ApiClient {
     return {
       participant: { ...res.participant, status: toStudentStatus(res.participant.status) },
       submission: res.submission,
+      sections: res.sections ?? [],
       questions: res.questions.map((q: any) => ({ ...mapTeacherQuestion(q), answer: q.answer })),
     }
   }
 
-  async gradeEssay(examId: string, participantId: string, questionId: string, points: number): Promise<SubmissionResult> {
+  // Chấm tay một câu: nhập thẳng điểm hoặc điểm từng tiêu chí, kèm nhận xét
+  async gradeEssay(examId: string, participantId: string, questionId: string, input: GradeInput): Promise<SubmissionResult> {
     const res = await this.request<{ submission: SubmissionResult }>(
       `/exams/${examId}/participants/${participantId}/answers/${questionId}/grade`,
-      { method: 'PUT', body: JSON.stringify({ points }) },
+      { method: 'PUT', body: JSON.stringify(input) },
       'user'
     )
     return res.submission
   }
 
-  async getTeacherQuestions(examId: string): Promise<TeacherQuestion[]> {
-    const res = await this.request<{ questions: any[] }>(`/exams/${examId}/questions`, {}, 'user')
-    return res.questions.map(mapTeacherQuestion)
+  // Câu hỏi (theo thứ tự hiển thị) và các phần của đề
+  async getTeacherQuestions(examId: string): Promise<TeacherExamContent> {
+    const res = await this.request<{ questions: any[]; sections: TeacherSection[] }>(`/exams/${examId}/questions`, {}, 'user')
+    return mapTeacherContent(res)
+  }
+
+  async updateQuestion(examId: string, questionId: string, input: NewQuestionInput): Promise<TeacherQuestion> {
+    const res = await this.request<{ question: any }>(`/exams/${examId}/questions/${questionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }, 'user')
+    return mapTeacherQuestion(res.question)
+  }
+
+  async reorderQuestions(examId: string, questionIds: string[]): Promise<TeacherExamContent> {
+    const res = await this.request<{ questions: any[]; sections: TeacherSection[] }>(`/exams/${examId}/questions/order`, {
+      method: 'PUT',
+      body: JSON.stringify({ questionIds }),
+    }, 'user')
+    return mapTeacherContent(res)
+  }
+
+  // ===== Phần thi (Nghe, Đọc, Viết, Nói...) =====
+  async createSection(examId: string, input: SectionInput): Promise<TeacherSection> {
+    const res = await this.request<{ section: TeacherSection }>(`/exams/${examId}/sections`, { method: 'POST', body: JSON.stringify(input) }, 'user')
+    return res.section
+  }
+
+  async updateSection(examId: string, sectionId: string, input: SectionInput): Promise<TeacherSection> {
+    const { skill: _skill, ...rest } = input
+    const res = await this.request<{ section: TeacherSection }>(`/exams/${examId}/sections/${sectionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(rest),
+    }, 'user')
+    return res.section
+  }
+
+  async deleteSection(examId: string, sectionId: string): Promise<void> {
+    await this.request(`/exams/${examId}/sections/${sectionId}`, { method: 'DELETE' }, 'user')
+  }
+
+  async reorderSections(examId: string, sectionIds: string[]): Promise<TeacherSection[]> {
+    const res = await this.request<{ sections: TeacherSection[] }>(`/exams/${examId}/sections/order`, {
+      method: 'PUT',
+      body: JSON.stringify({ sectionIds }),
+    }, 'user')
+    return res.sections
+  }
+
+  // Audio của phần Nghe hoặc ảnh minh hoạ; thời lượng audio do trình duyệt đọc được gửi kèm để hiển thị
+  async uploadSectionMedia(
+    examId: string,
+    sectionId: string,
+    kind: 'audio' | 'image',
+    file: File,
+    durationSeconds: number | null,
+    onProgress?: (ratio: number) => void
+  ): Promise<MediaMeta> {
+    const params = new URLSearchParams({ name: file.name })
+    if (durationSeconds) params.set('duration', String(durationSeconds))
+    const res = await this.sendBinary<{ media: MediaMeta }>('PUT', `/exams/${examId}/sections/${sectionId}/${kind}?${params}`, file, 'user', onProgress)
+    return res.media
+  }
+
+  async deleteSectionMedia(examId: string, sectionId: string, kind: 'audio' | 'image'): Promise<void> {
+    await this.request(`/exams/${examId}/sections/${sectionId}/${kind}`, { method: 'DELETE' }, 'user')
+  }
+
+  // Giáo viên tải audio/ảnh của đề hoặc bản ghi âm của học sinh
+  async downloadExamMedia(examId: string, mediaId: string): Promise<Blob> {
+    return this.downloadBlob(`/exams/${examId}/media/${mediaId}`, 'user')
   }
 
   async createQuestion(examId: string, input: NewQuestionInput): Promise<TeacherQuestion> {
@@ -364,12 +488,37 @@ class ApiClient {
       joinCode: e.joinCode,
       examStatus: toExamStatus(e.status),
       durationMinutes: Math.round(e.durationSeconds / 60),
+      skills: e.skills ?? [],
     }
   }
 
-  async getStudentQuestions(examId: string): Promise<QuestionItem[]> {
-    const res = await this.request<{ questions: QuestionItem[] }>(`/exams/${examId}/student-questions`, {}, 'participant')
-    return res.questions
+  async getStudentQuestions(examId: string): Promise<StudentExamContent> {
+    const res = await this.request<{ questions: QuestionItem[]; sections?: StudentExamContent['sections'] }>(
+      `/exams/${examId}/student-questions`,
+      {},
+      'participant'
+    )
+    return { questions: res.questions, sections: res.sections ?? [] }
+  }
+
+  // Thí sinh tải audio/ảnh của đề và bản ghi âm của chính mình
+  async downloadStudentMedia(mediaId: string): Promise<Blob> {
+    return this.downloadBlob(`/submissions/current/media/${mediaId}`, 'participant')
+  }
+
+  // Dùng một lượt nghe (máy chủ đếm)
+  async usePlay(sectionId: string): Promise<{ playsUsed: number; maxPlays: number; remaining: number | null }> {
+    return this.request(`/submissions/current/sections/${sectionId}/plays`, { method: 'POST' }, 'participant')
+  }
+
+  async uploadRecording(questionId: string, recording: Blob, durationSeconds: number): Promise<RecordingInfo & { maxAttempts: number }> {
+    const res = await this.sendBinary<{ recording: RecordingInfo & { maxAttempts: number } }>(
+      'PUT',
+      `/submissions/current/answers/${questionId}/recording?duration=${durationSeconds.toFixed(1)}`,
+      recording,
+      'participant'
+    )
+    return res.recording
   }
 
   async getCurrentSubmission(): Promise<CurrentSubmissionState> {
@@ -398,7 +547,7 @@ class ApiClient {
     return res.submission
   }
 
-  async sendProctoringEvent(eventType: 'TAB_HIDDEN' | 'TAB_VISIBLE' | 'DEVTOOLS_OPEN' | 'SCREENSHOT_ATTEMPT', metadata?: Record<string, unknown>): Promise<{ tabWarnings?: number }> {
+  async sendProctoringEvent(eventType: 'TAB_HIDDEN' | 'TAB_VISIBLE' | 'DEVTOOLS_OPEN' | 'SCREENSHOT_ATTEMPT' | 'LARGE_PASTE', metadata?: Record<string, unknown>): Promise<{ tabWarnings?: number }> {
     return this.request<{ tabWarnings?: number }>('/proctoring/events', {
       method: 'POST',
       body: JSON.stringify({ eventType, metadata }),

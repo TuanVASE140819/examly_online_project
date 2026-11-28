@@ -222,3 +222,215 @@ label.dropzone.disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:1000px){.hw-detail-grid{grid-template-columns:1fr}.summary-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:820px){.grade-hw-layout{grid-template-columns:1fr}}
 @media(max-width:720px){.class-hero{padding:20px}.class-hero h1{font-size:22px}.class-hero-side{align-items:stretch;width:100%}.class-hero-code{min-width:0}.tab-bar>.button{width:100%}.hw-card{flex-wrap:wrap;padding:14px}.hw-card-head{flex-direction:column;align-items:flex-start}.hw-card-actions{width:100%;justify-content:flex-end}.file-list{grid-template-columns:1fr}.file-viewer-backdrop{padding:0}.file-viewer{height:100%;border-radius:0}.docx-content{padding:24px 20px}.hw-submit-row{flex-direction:column;align-items:stretch}.upload-progress{margin-right:0}}
+
+/* ===== Đề 4 kỹ năng: Nghe – Nói – Đọc – Viết ===== */
+[hidden]{display:none!important}
+.skill-listening{--skill:#2f7fd1;--skill-bg:#e8f4ff}
+.skill-reading{--skill:#22985b;--skill-bg:#eafaf2}
+.skill-writing{--skill:#c07a1c;--skill-bg:#fff3e3}
+.skill-speaking{--skill:#c64479;--skill-bg:#fdecf3}
+.skill-general{--skill:#6c5ce7;--skill-bg:#f0efff}
+.skill-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:6px;font-size:9px;font-weight:700;white-space:nowrap;background:var(--skill-bg,#f0efff);color:var(--skill,#6c5ce7)}
+
+/* Danh sách câu theo phần (học sinh) */
+.nav-group+.nav-group{margin-top:4px}
+.nav-group-title{display:flex;align-items:center;gap:6px;min-width:0;margin-top:12px;font-size:9px;color:#8792a6}
+.nav-group-title>span:last-child:not(.skill-chip){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-group .question-grid{margin:9px 0 6px}
+.nav-group-general{display:inline-flex;background:#f4f5fa;color:#7d889c;padding:5px 9px;border-radius:6px;font-size:9px;font-weight:700}
+
+/* Khu làm bài: ngữ cảnh của phần (bài nghe, bài đọc, ảnh) + câu hỏi */
+.question-stage{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start;min-width:0}
+.question-stage.split{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.question-stage.split .section-context{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow-y:auto}
+.section-context{padding:20px;display:flex;flex-direction:column;gap:14px}
+.section-intro h3{font-size:15px;margin:8px 0 0;color:#17233c}
+.section-intro-head{display:flex;align-items:center;gap:8px}
+.section-instructions{font-size:11px;line-height:1.7;color:#5d6a82;background:#f8f9fc;border-radius:9px;padding:10px 12px;margin:10px 0 0;white-space:pre-wrap}
+.reading-passage{font-size:13px;line-height:1.85;color:#22304a}
+.reading-passage p{margin:0 0 12px;white-space:pre-wrap}
+.media-image{display:block;max-width:100%;border-radius:10px;border:1px solid #e9edf4}
+.media-image.loading,.media-image.failed{display:flex;align-items:center;gap:6px;padding:16px;font-size:10px;color:#8a96ab;background:#f8f9fc}
+
+/* Player bài nghe */
+.listening-player{border:1px solid #dfe9fb;background:#f7faff;border-radius:12px;padding:14px}
+.lp-head{display:flex;align-items:center;gap:8px;font-size:11px;color:#17233c}
+.lp-icon{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#e3ecff;color:#526ef4}
+.lp-plays{margin-left:auto;font-size:9px;font-weight:700;color:#526ef4;background:#fff;border:1px solid #dfe7fb;padding:4px 9px;border-radius:20px}
+.lp-plays.none{color:#d94a4a;border-color:#f6d4d4}
+.lp-controls{display:flex;align-items:center;gap:12px;margin-top:12px}
+.lp-main{width:42px;height:42px;flex-shrink:0;border-radius:50%;border:0;background:#526ef4;color:#fff;display:grid;place-items:center;box-shadow:0 5px 12px #526ef430;cursor:pointer}
+.lp-main:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
+.lp-track{flex:1;min-width:0}
+.lp-track input[type=range]{width:100%;margin:0;padding:0;border:0;background:none;accent-color:#526ef4}
+.lp-bar{height:6px;border-radius:6px;background:#dde5f5;overflow:hidden}
+.lp-bar span{display:block;height:100%;background:#526ef4;transition:width .25s linear}
+.lp-time{font-size:10px;color:#6c7891;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lp-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:9px;color:#8a96ab}
+.lp-foot .text-link{margin:0}
+.lp-done{color:#d94a4a;font-weight:700}
+.lp-error{font-size:10px;color:#d94a4a;margin:10px 0 0}
+.lp-loading{font-size:10px;color:#8a96ab;margin:10px 0 0}
+
+/* Điền từ, viết bài */
+.short-answer-input{width:100%;border:1px solid #dfe4ee;border-radius:10px;padding:14px;font:inherit;font-size:14px;color:#22304a;background:#fff;outline:none;margin-bottom:20px}
+.short-answer-input:focus,.essay-input:focus{border-color:#526ef4;box-shadow:0 0 0 3px #526ef41a}
+.essay-count{display:flex;justify-content:space-between;gap:12px}
+.word-count{font-weight:700}
+.word-count.ok{color:#22985b}
+.word-count.under{color:#c07a1c}
+.word-count.over{color:#d94a4a}
+
+/* Ghi âm câu Nói */
+.speaking-box{border:1px solid #f3d9e4;background:#fffafc;border-radius:12px;padding:16px;margin-bottom:20px;text-align:center}
+.speaking-meta{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.speaking-meta span{font-size:9px;font-weight:700;background:#fff;border:1px solid #f1dce6;border-radius:20px;padding:4px 10px;color:#a14a6f}
+.speaking-stage{margin-top:14px}
+.speaking-stage p{font-size:10px;color:#6c7891;margin:6px 0 0}
+.speaking-count{font-size:42px;font-weight:800;color:#c64479;line-height:1}
+.rec-indicator{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#c64479;font-variant-numeric:tabular-nums}
+.rec-dot{width:10px;height:10px;border-radius:50%;background:#e5484d;animation:rec-pulse 1s ease-in-out infinite}
+@keyframes rec-pulse{50%{opacity:.25}}
+.level-meter{height:6px;max-width:320px;margin:12px auto 0;background:#f1e3ea;border-radius:6px;overflow:hidden}
+.level-meter span{display:block;height:100%;background:linear-gradient(90deg,#5ac48a,#e5b04d);transition:width .08s linear}
+.speaking-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:14px}
+.speaking-status{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:#6c7891}
+.speaking-status.saved{color:#22985b;font-weight:700}
+.speaking-playback{display:block;width:100%;max-width:360px;height:38px;margin:10px auto 0}
+.speaking-hint{font-size:10px;color:#8a96ab;margin:8px 0 0}
+.speaking-error{font-size:10px;color:#d94a4a;margin:8px 0 0}
+
+/* Kiểm tra thiết bị ở phòng chờ */
+.device-check{text-align:left;margin:18px 0 0;border:1px solid #e9edf4;border-radius:12px;padding:14px;background:#fbfcff}
+.device-check>p{font-size:10px;color:#7e8aa0;margin:6px 0 4px}
+.device-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0 0;margin-top:10px;border-top:1px solid #eef1f6}
+.device-row>div{display:flex;flex-direction:column;gap:3px;font-size:10px;color:#7e8aa0;min-width:0}
+.device-row strong{font-size:11px;color:#17233c}
+.device-icon{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#eef2ff;color:#526ef4}
+.device-row.ok .device-icon{background:#e9f8f0;color:#22985b}
+.device-row.problem .device-icon{background:#fdeeee;color:#d94a4a}
+.device-row .level-meter{margin:4px 0 0}
+.device-row .speaking-playback{margin:6px 0 0}
+.device-ok{display:inline-flex;align-items:center;gap:4px;color:#22985b!important;font-weight:700}
+.device-error{color:#d94a4a!important}
+.device-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.device-ask .text-link{margin:0}
+
+/* Điểm từng kỹ năng */
+.skill-scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin:16px 0}
+.skill-score{display:flex;align-items:flex-start;gap:10px;border:1px solid #e9edf4;border-radius:11px;padding:10px 12px;text-align:left;background:#fff}
+.skill-score-icon{width:30px;height:30px;flex-shrink:0;border-radius:8px;display:grid;place-items:center;background:var(--skill-bg);color:var(--skill)}
+.skill-score>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.skill-score span{font-size:9px;font-weight:700;color:#8a96ab}
+.skill-score strong{font-size:15px;color:#17233c}
+.skill-score small{font-size:9px;color:#a2abbb}
+.skill-score-inline{display:flex!important;flex-wrap:wrap;gap:6px;margin-top:4px}
+.skill-score-inline span{font-size:9px;background:#f6f7fb;padding:3px 7px;border-radius:6px;color:#6c7891}
+
+/* Soạn đề theo phần (giáo viên) */
+.skills-hint{display:flex;align-items:center;gap:8px;background:#f7f8ff;color:#5b6fd6;border-radius:10px;padding:11px 13px;font-size:10px;margin:0 0 14px}
+.section-card{border:1px solid #e9edf4;border-left:4px solid var(--skill,#c7cede);border-radius:13px;padding:14px 16px;margin:0 0 14px;background:#fff}
+.section-card.general{--skill:#c7cede}
+.section-card-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.section-card-head h3{font-size:13px;margin:0;color:#17233c}
+.section-meta{font-size:9px;color:#8a96ab}
+.question-item-head .row-actions,.section-card-head .row-actions{margin-left:auto;gap:4px}
+.question-item-head .row-actions .icon-button,.section-card-head .row-actions .icon-button{margin:0}
+.row-actions .icon-button:disabled{opacity:.35}
+.section-materials{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:12px 0}
+.section-materials:empty{display:none}
+.passage-preview{border:1px dashed #dfe4ee;border-radius:10px;padding:8px 12px;margin:0 0 12px}
+.passage-preview summary{font-size:10px;font-weight:700;color:#526ef4;cursor:pointer}
+.passage-preview .reading-passage{max-height:260px;overflow:auto;font-size:11px;margin-top:8px}
+.media-empty{width:100%;display:flex;align-items:center;gap:10px;border:1px dashed #cfd7e6;border-radius:10px;background:#fbfcff;padding:12px;text-align:left;color:#526ef4;cursor:pointer}
+.media-empty span{display:flex;flex-direction:column;gap:2px}
+.media-empty strong{font-size:11px}
+.media-empty small{font-size:9px;color:#8a96ab}
+.media-empty.required{border-color:#f0b85a;background:#fffaf0;color:#c07a1c}
+.media-current{display:flex;align-items:center;gap:10px;border:1px solid #e9edf4;border-radius:10px;padding:10px}
+.media-current .media-image{width:64px;height:48px;object-fit:cover;flex-shrink:0}
+.media-icon{width:34px;height:34px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;background:#e8f0ff;color:#526ef4}
+.media-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.media-info strong{font-size:11px;color:#33405a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.media-info span{font-size:9px;color:#8a96ab}
+.media-info .speaking-playback{margin:6px 0 0;max-width:100%}
+.media-info .text-link{margin:2px 0 0;align-self:flex-start}
+.media-actions{display:flex;align-items:center;gap:6px}
+.media-actions .icon-button{margin:0}
+.media-progress{margin-top:8px}
+.media-progress span{display:block;height:6px;border-radius:6px;background:#526ef4;transition:width .2s}
+.media-progress small{display:block;font-size:9px;color:#8a96ab;margin-top:4px}
+.media-missing{font-size:10px;color:#c07a1c;margin:6px 0 10px}
+.accepted-answers{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:10px;color:#6c7891;margin-top:8px}
+.accepted-answers code{background:#eafaf2;color:#1d7c4b;padding:3px 7px;border-radius:6px;font:inherit;font-size:10px}
+.rubric-summary{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.rubric-summary span{font-size:9px;background:#f6f7fb;padding:4px 8px;border-radius:6px;color:#6c7891}
+.rubric-summary b{color:#33405a}
+.text-link.add-in-section{margin-top:10px}
+.table-actions .button.secondary.keep-mobile{display:inline-flex}
+
+/* Form soạn câu / phần */
+.select-input{width:100%;border:1px solid #e4e9f1;background:#fcfdff;border-radius:8px;padding:11px 12px;font:inherit;font-size:11px;color:#33405a;outline:none;margin-bottom:17px}
+.label-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.label-row label{margin:0}
+.label-row .text-link{margin:0}
+.modal textarea.compact-textarea{min-height:70px}
+.modal textarea.passage-input{min-height:200px;margin-bottom:6px}
+.form-row.three>div{flex:1;min-width:0}
+.modal .check-row,.check-row{display:flex!important;align-items:center;gap:8px;font-size:11px;font-weight:600;color:#4b5870;cursor:pointer;padding:0!important;border:0!important;margin:0 0 8px!important;letter-spacing:0;background:none!important}
+.check-row input{width:auto;margin:0}
+.rubric-editor{border:1px solid #e9edf4;border-radius:10px;padding:12px;margin:0 0 16px}
+.rubric-row{display:grid;grid-template-columns:minmax(0,1fr) 90px 28px;gap:8px;align-items:center;margin-top:8px}
+.modal .rubric-row input{margin:0}
+.rubric-foot{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:10px}
+.rubric-foot .text-link{margin:0}
+.rubric-sum{margin-left:auto;font-size:10px;font-weight:700;color:#22985b}
+.rubric-sum.bad{color:#d94a4a}
+.skill-picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:0 0 16px}
+.skill-option{display:flex;flex-direction:column;align-items:flex-start;gap:4px;border:1px solid #e5e9f1;border-radius:10px;padding:10px;background:#fff;text-align:left;color:var(--skill);cursor:pointer}
+.skill-option strong{font-size:11px;color:#17233c}
+.skill-option span{font-size:9px;color:#8a96ab;line-height:1.5}
+.skill-option.selected{border-color:var(--skill);background:var(--skill-bg);box-shadow:0 0 0 3px #526ef414}
+
+/* Xem trước đề */
+.preview-modal{width:min(100%,820px);max-height:calc(100vh - 40px);overflow-y:auto}
+.preview-section{display:flex;flex-direction:column;gap:12px;border-top:1px solid #eef1f6;padding:16px 0}
+.preview-question{border:1px solid #edf0f5;border-radius:11px;padding:12px 14px}
+.preview-question h4{font-size:13px;line-height:1.6;margin:10px 0;color:#17233c}
+.preview-question .short-answer-input{margin-bottom:0}
+.preview-note{display:flex;align-items:center;gap:6px;font-size:10px;color:#6c7891;background:#f8f9fc;border-radius:8px;padding:10px}
+
+/* Chấm bài */
+.grading-section-title{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;color:#33405a;margin:0 0 10px;padding-bottom:8px;border-bottom:1px dashed #e5e9f1}
+.word-info{font-size:9px;color:#8a96ab;margin:6px 0 0}
+.manual-grader{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.manual-grader .grade-row{margin:0}
+.rubric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.modal .rubric-score{display:flex!important;align-items:center;gap:6px;font-size:10px;font-weight:600;color:#4b5870;border:1px solid #e9edf4;border-radius:8px;padding:6px 8px;margin:0!important}
+.rubric-score span{flex:1;min-width:0}
+.modal .rubric-score input{width:64px;margin:0;padding:6px 8px}
+.rubric-score small{font-size:9px;color:#8a96ab}
+.rubric-total{align-self:center;font-size:10px;color:#4b5870}
+.modal textarea.feedback-input{min-height:56px;margin:0}
+.short-review{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.short-answer{display:flex;align-items:center;gap:6px;font-size:12px;padding:8px 10px;border-radius:8px}
+.short-answer.right{background:#eafaf2;color:#1d7c4b}
+.short-answer.wrong{background:#fdeeee;color:#b43c3c}
+.short-answer .muted{color:#8a96ab}
+.recording-review{display:flex;flex-direction:column;gap:6px;font-size:10px;color:#6c7891;margin-top:6px}
+.recording-review audio{width:100%;max-width:420px}
+
+@media(max-width:1100px){
+  .question-stage.split{grid-template-columns:minmax(0,1fr)}
+  .question-stage.split .section-context{position:static;max-height:none}
+}
+@media(max-width:720px){
+  .section-context{padding:14px}
+  .section-context .reading-passage{max-height:45vh;overflow-y:auto;font-size:12px;padding-right:4px}
+  .form-row.three{flex-direction:row;gap:8px}
+  .rubric-row{grid-template-columns:minmax(0,1fr) 70px 28px}
+  .device-row{grid-template-columns:34px minmax(0,1fr)}
+  .device-row>.button{grid-column:1/-1}
+  .lp-controls{gap:9px}
+}
+.preview-question .question-meta{justify-content:flex-start;gap:8px}

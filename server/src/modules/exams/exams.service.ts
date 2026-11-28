@@ -1,4 +1,4 @@
-import { ExamStatus, ParticipantStatus, UserRole } from '@prisma/client'
+import { ExamStatus, MediaKind, ParticipantStatus, Skill, UserRole } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
 import { logger } from '../../lib/logger.js'
 import { generateJoinCode, hashJoinCode } from '../../lib/crypto.js'
@@ -227,7 +227,13 @@ export class ExamsService {
   static async startExam(userId: string, role: UserRole, examId: string) {
     const exam = await prisma.exam.findUnique({
       where: { id: examId },
-      include: { _count: { select: { questions: true } } },
+      include: {
+        _count: { select: { questions: true } },
+        sections: {
+          orderBy: { position: 'asc' },
+          select: { skill: true, title: true, passage: true, _count: { select: { questions: true } }, media: { select: { kind: true } } },
+        },
+      },
     })
 
     if (!exam) {
@@ -248,6 +254,12 @@ export class ExamsService {
 
     if (exam._count.questions === 0) {
       throw new AppError(400, 'NO_QUESTIONS', 'Kỳ thi chưa có câu hỏi nào để bắt đầu.')
+    }
+
+    // Đề chia phần: mỗi phần phải đủ học liệu và câu hỏi trước khi phát đề
+    const problems = sectionProblems(exam.sections ?? [])
+    if (problems.length) {
+      throw new AppError(400, 'SECTION_INCOMPLETE', `Đề thi chưa hoàn chỉnh: ${problems.join(' ')}`, { problems })
     }
 
     const now = new Date()
@@ -400,4 +412,28 @@ export class ExamsService {
       logger.info(`Đã khôi phục hẹn giờ tự kết thúc cho ${active.length} kỳ thi đang diễn ra`)
     }
   }
+}
+
+type SectionCheck = {
+  skill: Skill
+  title: string
+  passage: string | null
+  _count: { questions: number }
+  media: { kind: MediaKind }[]
+}
+
+// Các lỗi khiến một phần chưa thể dùng để thi
+export function sectionProblems(sections: SectionCheck[]) {
+  const problems: string[] = []
+  for (const s of sections) {
+    const name = `Phần "${s.title}"`
+    if (s._count.questions === 0) problems.push(`${name} chưa có câu hỏi.`)
+    if (s.skill === Skill.LISTENING && !s.media.some((m) => m.kind === MediaKind.SECTION_AUDIO)) {
+      problems.push(`${name} chưa có tệp âm thanh.`)
+    }
+    if (s.skill === Skill.READING && !s.passage?.trim() && !s.media.some((m) => m.kind === MediaKind.SECTION_IMAGE)) {
+      problems.push(`${name} chưa có bài đọc.`)
+    }
+  }
+  return problems
 }

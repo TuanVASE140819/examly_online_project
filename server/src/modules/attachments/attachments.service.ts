@@ -1,29 +1,14 @@
-import express, { type Request } from 'express'
+import type { Request } from 'express'
 import { Prisma, UserRole } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
 import { AppError } from '../../middleware/errorHandler.js'
+import { DOCUMENT_KINDS, rawBody, readNamedFile, type UploadedFile } from '../../lib/files.js'
+
+export type { UploadedFile }
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024
 export const MAX_ASSIGNMENT_FILES = 5
 export const MAX_SUBMISSION_FILES = 3
-
-// Chỉ nhận PDF và Word. Kiểm tra cả đuôi tệp lẫn chữ ký ở đầu tệp,
-// để tệp khác bị đổi đuôi thành .pdf/.docx không lọt vào hệ thống.
-const FILE_KINDS = [
-  { ext: '.pdf', mime: 'application/pdf', matches: (d: Buffer) => d.subarray(0, 1024).includes('%PDF-') },
-  {
-    ext: '.docx',
-    mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    // .docx là tệp nén ZIP
-    matches: (d: Buffer) => d.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04])),
-  },
-  {
-    ext: '.doc',
-    mime: 'application/msword',
-    // Word 97-2003 dùng định dạng OLE
-    matches: (d: Buffer) => d.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])),
-  },
-]
 
 export const ACCEPTED_FILES_LABEL = 'PDF hoặc Word (.pdf, .doc, .docx)'
 
@@ -38,44 +23,13 @@ export const attachmentSelect = {
 
 export const attachmentList = { select: attachmentSelect, orderBy: { createdAt: 'asc' as const } }
 
-export type UploadedFile = { fileName: string; mimeType: string; size: number; data: Buffer }
-
 // Tệp gửi lên dạng nhị phân thô (một tệp mỗi yêu cầu), tên tệp nằm ở ?name=.
 // Đặt sau middleware xác thực để người lạ không làm máy chủ phải nhận 10 MB dữ liệu.
-export const rawFileBody = express.raw({ type: () => true, limit: MAX_FILE_BYTES })
+export const rawFileBody = rawBody(MAX_FILE_BYTES)
 
-function cleanFileName(raw: unknown) {
-  const name = String(raw ?? '')
-    .split(/[\\/]/)
-    .pop()!
-    .replace(/[\u0000-\u001f\u007f]/g, '')
-    .normalize('NFC')
-    .trim()
-  if (name.length <= 180) return name
-  const dot = name.lastIndexOf('.')
-  const ext = dot > 0 ? name.slice(dot) : ''
-  return name.slice(0, 180 - ext.length) + ext
-}
-
+// Chỉ nhận PDF và Word; kiểm tra cả đuôi tệp lẫn chữ ký ở đầu tệp
 export function readUploadedFile(req: Request): UploadedFile {
-  const fileName = cleanFileName(req.query['name'])
-  const data = req.body
-  if (!fileName) {
-    throw new AppError(400, 'FILE_NAME_REQUIRED', 'Thiếu tên tệp tải lên.')
-  }
-  if (!Buffer.isBuffer(data) || data.length === 0) {
-    throw new AppError(400, 'EMPTY_FILE', `Tệp ${fileName} trống.`)
-  }
-
-  const kind = FILE_KINDS.find((k) => fileName.toLowerCase().endsWith(k.ext))
-  if (!kind) {
-    throw new AppError(415, 'UNSUPPORTED_FILE', `Chỉ nhận tệp ${ACCEPTED_FILES_LABEL}.`)
-  }
-  if (!kind.matches(data)) {
-    throw new AppError(415, 'UNSUPPORTED_FILE', `Tệp ${fileName} không phải tệp ${kind.ext.slice(1).toUpperCase()} hợp lệ.`)
-  }
-
-  return { fileName, mimeType: kind.mime, size: data.length, data }
+  return readNamedFile(req, DOCUMENT_KINDS, ACCEPTED_FILES_LABEL)
 }
 
 type Actor = { id: string; role: UserRole }

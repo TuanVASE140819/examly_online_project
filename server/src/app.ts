@@ -14,6 +14,7 @@ import { adminRoutes } from './modules/admin/admin.routes.js'
 import { classesRoutes } from './modules/classes/classes.routes.js'
 import { studentRoutes } from './modules/student/student.routes.js'
 import { attachmentsRoutes } from './modules/attachments/attachments.routes.js'
+import { sectionsRoutes } from './modules/sections/sections.routes.js'
 
 export function createApp(): Express {
   const app = express()
@@ -49,6 +50,7 @@ export function createApp(): Express {
   app.use('/api/v1/auth', authRoutes)
   app.use('/api/v1', participantsRoutes)
   app.use('/api/v1', questionsRoutes)
+  app.use('/api/v1', sectionsRoutes)
   app.use('/api/v1', submissionsRoutes)
   app.use('/api/v1', proctoringRoutes)
   app.use('/api/v1/exams', examsRoutes)

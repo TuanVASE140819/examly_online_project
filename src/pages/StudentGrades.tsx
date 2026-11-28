@@ -4,11 +4,12 @@ import { api } from '../api/client'
 import type { ExamGrade, HomeworkGrade, StudentGrades as Grades } from '../api/types'
 import { EmptyState, Stat } from '../components/common'
 import { formatDate, formatPoints, formatScore } from '../lib/format'
+import { skillLabels } from '../lib/skills'
 
 const examStatus: Record<ExamGrade['status'], { label: string; tone: string }> = {
   PUBLISHED: { label: 'Đã công bố', tone: 'submitted' },
   UNPUBLISHED: { label: 'Chờ công bố', tone: 'pending' },
-  PENDING_GRADING: { label: 'Đang chấm tự luận', tone: 'in_progress' },
+  PENDING_GRADING: { label: 'Đang chấm tự luận / Nói', tone: 'in_progress' },
   ABSENT: { label: 'Vắng thi', tone: 'absent' },
 }
 
@@ -114,7 +115,7 @@ export function StudentGrades({ notify }: { notify: (message: string) => void })
                 <th>BÀI KIỂM TRA</th>
                 <th>NGÀY</th>
                 <th>TRẠNG THÁI</th>
-                <th>TRẮC NGHIỆM ĐÚNG</th>
+                <th>CÂU TỰ CHẤM ĐÚNG</th>
                 <th className="align-right">ĐIỂM</th>
               </tr>
             </thead>
@@ -127,6 +128,15 @@ export function StudentGrades({ notify }: { notify: (message: string) => void })
                       <span>
                         GV {e.teacherName} • Lớp {e.className}
                       </span>
+                      {e.skillScores && e.skillScores.length > 0 && (
+                        <span className="skill-score-inline">
+                          {e.skillScores.map((sk) => (
+                            <span key={sk.skill}>
+                              {skillLabels[sk.skill]} <b>{sk.score === null ? '—' : formatScore(sk.score)}</b>
+                            </span>
+                          ))}
+                        </span>
+                      )}
                     </div>
                   </td>
                   <td className="time-cell">{e.date ? formatDate(e.date) : '—'}</td>

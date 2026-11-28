@@ -244,6 +244,8 @@ export class ParticipantsService {
             startsAt: true,
             endsAt: true,
             resultsPublished: true,
+            // Kỹ năng của các phần trong đề: phòng chờ dùng để nhắc kiểm tra loa / micro
+            sections: { select: { skill: true } },
           },
         },
         submission: {
@@ -283,7 +285,11 @@ export class ParticipantsService {
         // Điểm chỉ gửi cho thí sinh sau khi giáo viên công bố
         score: participant.exam.resultsPublished ? participant.submission?.score : undefined,
       },
-      exam: participant.exam,
+      exam: {
+        ...participant.exam,
+        sections: undefined,
+        skills: Array.from(new Set((participant.exam.sections ?? []).map((sec) => sec.skill))),
+      },
     }
   }
 }

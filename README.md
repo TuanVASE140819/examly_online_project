@@ -102,12 +102,27 @@ Khi **Thêm câu hỏi**, giáo viên chọn loại **Trắc nghiệm** (2–6 p
 - Khi nộp bài, phần trắc nghiệm được chấm ngay. Nếu còn câu tự luận chưa chấm, bài ở trạng thái **Chờ chấm** (chưa có điểm chính thức, không tính vào điểm trung bình). Câu tự luận bỏ trống tính 0 điểm, không cần chấm.
 - Giáo viên bấm **Chấm bài** ở bảng thí sinh để đọc bài làm (kèm phương án học sinh chọn ở phần trắc nghiệm) và nhập điểm từng câu tự luận (từ 0 đến số điểm của câu, có thể chấm lại). Chấm xong câu cuối cùng, điểm chính thức hiện ngay trên màn hình giáo viên và học sinh.
 
+### Đề Tiếng Anh 4 kỹ năng (Nghe – Nói – Đọc – Viết)
+
+Bấm **Thêm phần** trong khung "Đề thi" để chia đề thành các phần theo kỹ năng: **Nghe**, **Đọc**, **Viết**, **Nói** và **Kiến thức ngôn ngữ** (ngữ âm, ngữ pháp, từ vựng). Mỗi phần có tên, hướng dẫn làm bài, học liệu dùng chung và các câu hỏi riêng; phần và câu hỏi sắp xếp lại được bằng nút mũi tên. Đề không chia phần vẫn hoạt động như trước. Nút **Xem trước** hiện đề đúng như học sinh thấy (không có đáp án).
+
+- **Nghe:** tải một tệp âm thanh (`.mp3`, `.m4a`, `.wav`, `.ogg`, tối đa 15 MB), đặt số lượt nghe (mặc định 2) và có cho tua hay không. Máy chủ đếm lượt nghe nên tải lại trang không lấy lại được lượt. Tạm dừng rồi nghe tiếp không tốn lượt.
+- **Đọc:** dán bài đọc; trên máy tính bài đọc nằm bên trái, câu hỏi bên phải. Có mẫu soạn nhanh câu **True / False / Not Given**.
+- **Viết:** bài viết có ô đếm từ và yêu cầu số từ tối thiểu/tối đa; có thể kèm ảnh (biểu đồ, tranh gợi ý). Dán đoạn văn dài (không phải do học sinh tự sao chép trong bài) được ghi thành một lượt cảnh báo.
+- **Nói:** học sinh ghi âm ngay trên trình duyệt (Chrome, Edge, Firefox, Safari iOS 16+): có thời gian chuẩn bị, thời lượng ghi tối đa và số lần được ghi lại; bản ghi được lưu lên máy chủ ngay khi dừng. Khi giờ thi còn 10 giây, bản ghi đang dở tự dừng và được lưu trước khi nộp bài. Ở phòng chờ có mục **Kiểm tra thiết bị** để thử loa và micro trước khi vào thi.
+- **Kiểu câu điền từ:** học sinh gõ câu trả lời ngắn, máy chấm theo danh sách đáp án chấp nhận (không phân biệt hoa thường, bỏ khoảng trắng thừa và dấu câu ở cuối). Giáo viên ghi đè được điểm khi học sinh viết đúng nhưng khác đáp án mẫu.
+- **Chấm theo tiêu chí:** câu Viết và Nói có thể chấm theo tiêu chí (mặc định 4 tiêu chí, tổng điểm tiêu chí bằng điểm của câu) kèm nhận xét. Giáo viên nghe bản ghi âm ngay trong màn chấm bài.
+- **Điểm từng kỹ năng:** ngoài điểm tổng thang 10, học sinh thấy điểm từng kỹ năng (thang 10) sau khi giáo viên công bố, ở màn kết quả và trong **Bảng điểm**.
+- Kỳ thi chỉ bắt đầu được khi mọi phần đã có câu hỏi, phần Nghe đã có tệp âm thanh và phần Đọc đã có bài đọc (hoặc ảnh).
+
+Âm thanh, ảnh và bản ghi âm được lưu ngay trong PostgreSQL (giống tệp đính kèm bài tập). Giới hạn dung lượng chỉnh bằng biến môi trường `MAX_AUDIO_BYTES`, `MAX_IMAGE_BYTES`, `MAX_RECORDING_BYTES` của backend.
+
 ### Nhập đề thi từ file
 
-Giáo viên bấm **Nhập từ file** (khung "Đề thi") hoặc **Tạo & nhập đề từ file** khi tạo phòng. File được đọc trên trình duyệt để xem trước và báo lỗi theo từng dòng/câu, chỉ lưu khi bấm nhập. Có thể chọn *thêm vào cuối đề* hoặc *thay thế toàn bộ đề*. Tối đa 300 câu mỗi lần; câu trắc nghiệm có 2–6 phương án và đúng 1 đáp án đúng, câu không có phương án nào là câu tự luận.
+Giáo viên bấm **Nhập từ file** (khung "Đề thi") hoặc **Tạo & nhập đề từ file** khi tạo phòng. File được đọc trên trình duyệt để xem trước và báo lỗi theo từng dòng/câu, chỉ lưu khi bấm nhập. Có thể chọn *thêm vào cuối đề* hoặc *thay thế toàn bộ đề*. Tối đa 300 câu mỗi lần; câu trắc nghiệm có 2–6 phương án và đúng 1 đáp án đúng, câu không có phương án nào là câu tự luận, câu không có phương án nhưng có đáp án là câu điền từ. Câu nhập từ file nằm trong nhóm "Câu hỏi chung"; bấm biểu tượng bút ở từng câu để chuyển câu vào một phần.
 
-- **Excel (.xlsx) / CSV:** dòng tiêu đề gồm `Chủ đề` (không bắt buộc), `Câu hỏi`, `A`, `B`, `C`, `D` (thêm `E`, `F` nếu cần), `Đáp án đúng` (chữ cái A–F), `Điểm` (không bắt buộc, mặc định 1). Dòng để trống phương án và đáp án là câu tự luận. CSV lưu từ Excel tiếng Việt (bảng mã Windows-1258, dấu `;`) cũng đọc được.
-- **Word (.docx) / TXT:** mỗi câu bắt đầu bằng `Câu 1:`, phương án `A.` `B.`... (có thể nhiều phương án trên một dòng). Đáp án đúng ghi bằng dòng `Đáp án: B`, dấu `*` trước phương án, gạch chân/in đậm phương án (Word), hoặc bảng đáp án cuối file `Đáp án: 1A 2C 3B`. Câu không có phương án là câu tự luận; ghi số điểm ngay sau số câu, ví dụ `Câu 4 (2 điểm):`. Hỗ trợ cả danh sách đánh số tự động của Word.
+- **Excel (.xlsx) / CSV:** dòng tiêu đề gồm `Chủ đề` (không bắt buộc), `Câu hỏi`, `A`, `B`, `C`, `D` (thêm `E`, `F` nếu cần), `Đáp án đúng` (chữ cái A–F), `Điểm` (không bắt buộc, mặc định 1). Dòng để trống phương án và đáp án là câu tự luận; dòng để trống phương án nhưng ghi đáp án là câu điền từ (nhiều đáp án chấp nhận ngăn cách bằng `|`). CSV lưu từ Excel tiếng Việt (bảng mã Windows-1258, dấu `;`) cũng đọc được.
+- **Word (.docx) / TXT:** mỗi câu bắt đầu bằng `Câu 1:`, phương án `A.` `B.`... (có thể nhiều phương án trên một dòng). Đáp án đúng ghi bằng dòng `Đáp án: B`, dấu `*` trước phương án, gạch chân/in đậm phương án (Word), hoặc bảng đáp án cuối file `Đáp án: 1A 2C 3B`. Câu không có phương án là câu tự luận; câu không có phương án nhưng có dòng `Đáp án: goes` (hoặc `Đáp án: library | the library`) là câu điền từ. Ghi số điểm ngay sau số câu, ví dụ `Câu 4 (2 điểm):`. Hỗ trợ cả danh sách đánh số tự động của Word.
 - File mẫu Excel và TXT tải được ngay trong hộp thoại nhập đề. Chưa hỗ trợ định dạng cũ `.xls`/`.doc` và hình ảnh trong câu hỏi.
 
 ### Học sinh cùng mạng / khác mạng
@@ -172,7 +187,7 @@ Trên Windows 11, phím PrintScreen mặc định mở Snipping Tool và chụp 
 
 ## 4. Kiểm thử Tự động (Automated Test Suite)
 
-Dự án bao gồm 48 kiểm thử, bao phủ các kịch bản:
+Dự án bao gồm 120 kiểm thử, bao phủ các kịch bản:
 - Đăng nhập hợp lệ và không hợp lệ.
 - Student không thể tạo kỳ thi (RBAC).
 - Teacher không thể xem/sửa kỳ thi của người khác.
@@ -192,6 +207,7 @@ Dự án bao gồm 48 kiểm thử, bao phủ các kịch bản:
 - Kết thúc kỳ thi (thủ công hoặc tự động khi hết giờ) sẽ tự nộp bài cho thí sinh đang làm và đánh dấu vắng thí sinh chưa vào thi.
 - Nhập đề từ file: thêm vào cuối đề / thay thế đề, bắt buộc đúng 1 đáp án đúng mỗi câu, khóa khi kỳ thi đã bắt đầu, chặn giáo viên khác.
 - Câu hỏi tự luận: điểm theo trọng số từng câu, bài có câu tự luận chưa chấm ở trạng thái chờ chấm, giáo viên chấm (không vượt số điểm của câu, chỉ chấm câu tự luận của bài đã nộp, chặn giáo viên khác và học sinh).
+- Đề 4 kỹ năng: tạo / sắp xếp phần, kiểu câu theo kỹ năng của phần, tổng điểm tiêu chí bằng điểm câu, kiểm tra đề đủ học liệu khi bắt đầu; tải audio (kiểm tra chữ ký tệp, tệp đổi đuôi, quá dung lượng); lượt nghe do máy chủ đếm (hết lượt, không giới hạn, sau khi nộp / hết giờ); ghi âm (WebM của Chrome, MP4 của Safari, hết lần ghi, quá dài, sau khi nộp / hết giờ); chỉ chủ bài nghe lại được bản ghi; chấm điền từ sau chuẩn hoá, chấm theo tiêu chí, ghi đè điểm điền từ, điểm từng kỹ năng; đề gửi học sinh không có đáp án chấp nhận hay tiêu chí chấm.
 - Chế độ mạng: phòng "chỉ cùng mạng" chặn học sinh khác mạng với giáo viên (so IP công khai, IPv6 theo dải /64) khi tham gia và khi làm bài; giáo viên đổi được chế độ khi đang thi, không đổi được khi kỳ thi đã kết thúc hoặc phòng của giáo viên khác.
 
 Chạy kiểm thử (vitest 5 yêu cầu **Node.js ≥ 22.12**):
@@ -239,6 +255,8 @@ File `render.yaml` tạo **một Web Service** chạy API + Socket.IO (ví dụ 
    - **Vercel** → project → **Settings → Environment Variables**: thêm `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` (môi trường *Production*) rồi deploy lại (`npx vercel deploy --prod`). Biến `VITE_*` được gắn vào lúc build nên phải deploy lại mới có hiệu lực.
    - **Render** → dịch vụ → **Environment**: thêm `FIREBASE_PROJECT_ID` (trùng `VITE_FIREBASE_PROJECT_ID`) → **Save Changes**; Render tự khởi động lại dịch vụ.
    - Kiểm tra: màn hình đăng nhập hiện nút **Tiếp tục với Google**. Nếu backend trả lỗi `GOOGLE_AUTH_DISABLED` thì Render chưa có `FIREBASE_PROJECT_ID`; lỗi `auth/unauthorized-domain` trên trình duyệt thì tên miền chưa có trong Authorized domains.
+
+Lưu ý dung lượng database khi dùng đề 4 kỹ năng: bản ghi âm và tệp nghe được lưu trong Postgres. Một kỳ thi 40 học sinh × 4 câu Nói × 1 phút tốn khoảng 40 MB (học sinh dùng iPhone có thể gấp 2–4 lần), trong khi Neon gói miễn phí có 0,5 GB. Hãy theo dõi dung lượng trên trang Neon; khi dùng phần Nói thường xuyên nên chuyển media sang kho lưu trữ ngoài (Cloudflare R2 / S3, chỗ cắm sẵn ở `server/src/lib/storage.ts`).
 
 Lưu ý gói miễn phí của Render:
 - Dịch vụ "ngủ" sau 15 phút không có truy cập; lần mở đầu tiên sau đó mất khoảng 1 phút. Để giữ dịch vụ luôn thức, tạo lịch gọi `https://<tên-dịch-vụ>.onrender.com/api/v1/health` mỗi 10 phút bằng [cron-job.org](https://cron-job.org) hoặc UptimeRobot (một dịch vụ chạy 24/7 dùng khoảng 744 trong 750 giờ miễn phí mỗi tháng). Hoặc nâng lên gói trả phí (từ 7 USD/tháng) để luôn chạy.

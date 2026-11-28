@@ -230,6 +230,8 @@ export class StudentService {
         maxScore: s?.maxScore ?? 10,
         correctCount: status === 'PUBLISHED' ? s!.correctCount : null,
         totalQuestions: status === 'PUBLISHED' ? s!.totalQuestions : null,
+        // Điểm từng kỹ năng (đề chia phần), chỉ khi đã công bố
+        skillScores: status === 'PUBLISHED' ? (s!.skillScores ?? null) : null,
       }
     })
 

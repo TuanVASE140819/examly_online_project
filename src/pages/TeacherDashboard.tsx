@@ -29,11 +29,13 @@ import {
 } from 'lucide-react'
 import { api, toStudentStatus } from '../api/client'
 import { socketClient } from '../api/socket'
-import type { AuthUser, ExamStatus, NewQuestionInput, QuestionType, Room, Student, StudentStatus, TeacherQuestion } from '../api/types'
+import type { AuthUser, ExamStatus, NewQuestionInput, Room, Student, StudentStatus, TeacherExamContent, TeacherQuestion, TeacherSection } from '../api/types'
 import { ActivityItem, EmptyState, Stat } from '../components/common'
 import { GradingModal } from '../components/GradingModal'
 import { ImportQuestionsModal } from '../components/ImportQuestionsModal'
-import { examStatusLabels, formatCountdown, formatPoints, formatScore, formatTime, initials, statusLabels } from '../lib/format'
+import { ExamContentPanel } from '../components/skills/ExamContentPanel'
+import { examStatusLabels, formatCountdown, formatScore, formatTime, initials, statusLabels } from '../lib/format'
+import { skillLabels } from '../lib/skills'
 
 type ActivityKind = 'join' | 'warning' | 'submit' | 'exam'
 
@@ -54,15 +56,6 @@ const activityStyle: Record<ActivityKind, { tone: string; icon: JSX.Element }> =
 
 const SELECTED_EXAM_KEY = 'examly_teacher_exam'
 
-// Ví dụ: "8 câu trắc nghiệm • 2 câu tự luận • tổng 12 điểm, quy về thang 10"
-function questionSummary(questions: TeacherQuestion[]) {
-  const essays = questions.filter((q) => q.type === 'ESSAY').length
-  const total = questions.reduce((sum, q) => sum + q.points, 0)
-  const parts = [`${questions.length - essays} câu trắc nghiệm`]
-  if (essays) parts.push(`${essays} câu tự luận`)
-  return `${parts.join(' • ')} • tổng ${formatPoints(total)} điểm, quy về thang 10.`
-}
-
 // Giáo viên mở trang ngay trên máy chủ thì IP là loopback, không có ý nghĩa để hiển thị
 const isLoopback = (ip: string) => ip === '::1' || ip.startsWith('127.')
 
@@ -78,10 +71,10 @@ export function TeacherDashboard({ user, isLiveConnected, notify, onPendingChang
   const [examId, setExamId] = useState<string | null>(null)
   const [students, setStudents] = useState<Student[]>([])
   const [questions, setQuestions] = useState<TeacherQuestion[]>([])
+  const [sections, setSections] = useState<TeacherSection[]>([])
   const [activity, setActivity] = useState<ActivityEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [showCreate, setShowCreate] = useState(false)
-  const [showQuestionForm, setShowQuestionForm] = useState(false)
   const [showImport, setShowImport] = useState(false)
   const [confirmFinish, setConfirmFinish] = useState(false)
   const [grading, setGrading] = useState<Student | null>(null)
@@ -148,16 +141,18 @@ export function TeacherDashboard({ user, isLiveConnected, notify, onPendingChang
     if (!examId) {
       setStudents([])
       setQuestions([])
+      setSections([])
       return
     }
     localStorage.setItem(SELECTED_EXAM_KEY, examId)
     setActivity([])
     let cancelled = false
     Promise.all([api.getParticipants(examId), api.getTeacherQuestions(examId)])
-      .then(([participantList, questionList]) => {
+      .then(([participantList, content]) => {
         if (cancelled) return
         setStudents(participantList)
-        setQuestions(questionList)
+        setQuestions(content.questions)
+        setSections(content.sections)
       })
       .catch((err) => notify(err.message))
     socketClient.subscribeExam(examId)
@@ -364,31 +359,18 @@ export function TeacherDashboard({ user, isLiveConnected, notify, onPendingChang
     }
   }
 
-  const addQuestion = async (input: NewQuestionInput, keepOpen: boolean) => {
-    if (!room) return
-    const created = await api.createQuestion(room.id, input)
-    setQuestions((prev) => [...prev, created].sort((a, b) => a.position - b.position))
-    if (!keepOpen) setShowQuestionForm(false)
-    notify('Đã lưu câu hỏi vào đề thi.')
+  // Câu hỏi và phần thi do khu soạn đề cập nhật
+  const applyContent = (content: Partial<TeacherExamContent>) => {
+    if (content.questions) setQuestions(content.questions)
+    if (content.sections) setSections(content.sections)
   }
 
   const importQuestions = async (input: NewQuestionInput[], replace: boolean) => {
     if (!room) return
     const created = await api.importQuestions(room.id, input, replace)
-    setQuestions((prev) => (replace ? created : [...prev, ...created]))
+    applyContent(await api.getTeacherQuestions(room.id))
     setShowImport(false)
     notify(`Đã nhập ${created.length} câu hỏi từ file${replace ? ' (thay thế đề cũ)' : ''}.`)
-  }
-
-  const removeQuestion = async (question: TeacherQuestion) => {
-    if (!room || !window.confirm(`Xóa câu hỏi "${question.text}"?`)) return
-    try {
-      await api.deleteQuestion(room.id, question.id)
-      setQuestions((prev) => prev.filter((q) => q.id !== question.id))
-      notify('Đã xóa câu hỏi.')
-    } catch (err: any) {
-      notify(err.message)
-    }
   }
 
   const copyCode = () => {
@@ -504,7 +486,12 @@ export function TeacherDashboard({ user, isLiveConnected, notify, onPendingChang
                   </span>
                 </div>
                 <h3>{room.name}</h3>
-                <p>Phòng thi trắc nghiệm • {questions.length} câu hỏi • Thang điểm 10</p>
+                <p>
+                  {sections.length
+                    ? `Đề ${sections.map((sec) => skillLabels[sec.skill]).filter((v, i, all) => all.indexOf(v) === i).join(' • ')}`
+                    : 'Phòng thi trực tuyến'}{' '}
+                  • {questions.length} câu hỏi • Thang điểm 10
+                </p>
                 <div className="room-meta">
                   <span>
                     <Clock3 size={15} /> {room.duration} phút
@@ -633,65 +620,15 @@ export function TeacherDashboard({ user, isLiveConnected, notify, onPendingChang
             </section>
           </div>
 
-          <section className="panel questions-panel">
-            <div className="panel-heading">
-              <div>
-                <div className="section-kicker">ĐỀ THI</div>
-                <h2>
-                  Câu hỏi <span className="count-badge">{questions.length}</span>
-                </h2>
-              </div>
-              <div className="table-actions">
-                <button className="button secondary" disabled={!editable} onClick={() => setShowImport(true)}>
-                  <FileUp size={15} /> Nhập từ file
-                </button>
-                <button className="button primary small-button" disabled={!editable} onClick={() => setShowQuestionForm(true)}>
-                  <Plus size={16} /> Thêm câu hỏi
-                </button>
-              </div>
-            </div>
-            {questions.length === 0 ? (
-              <EmptyState
-                icon={<ListChecks size={24} />}
-                title="Đề thi chưa có câu hỏi"
-                detail="Thêm từng câu hoặc nhập cả đề từ file Excel/Word. Cần ít nhất 1 câu hỏi để bắt đầu kỳ thi."
-              />
-            ) : (
-              <ol className="question-list">
-                {questions.map((q, i) => (
-                  <li key={q.id} className="question-item">
-                    <div className="question-item-head">
-                      <span className="question-number">CÂU {i + 1}</span>
-                      <span className="topic-chip">{q.topic}</span>
-                      {q.type === 'ESSAY' && <span className="type-chip">Tự luận</span>}
-                      <span className="points-chip">{formatPoints(q.points)} điểm</span>
-                      {editable && (
-                        <button className="icon-button small danger" title="Xóa câu hỏi" onClick={() => removeQuestion(q)}>
-                          <Trash2 size={15} />
-                        </button>
-                      )}
-                    </div>
-                    <p>{q.text}</p>
-                    {q.type === 'ESSAY' ? (
-                      <p className="essay-note">Học sinh tự viết câu trả lời — bạn chấm điểm sau khi học sinh nộp bài.</p>
-                    ) : (
-                      <ul className="question-options">
-                        {q.options.map((o, j) => (
-                          <li key={o.id} className={o.isCorrect ? 'correct' : ''}>
-                            <span className="option-letter">{String.fromCharCode(65 + j)}</span>
-                            <span>{o.text}</span>
-                            {o.isCorrect && <CheckCircle2 size={15} />}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            )}
-            {questions.length > 0 && <p className="panel-note">{questionSummary(questions)}</p>}
-            {!editable && <p className="panel-note">Đề thi đã khóa vì kỳ thi đã bắt đầu hoặc kết thúc.</p>}
-          </section>
+          <ExamContentPanel
+            room={room}
+            editable={editable}
+            questions={questions}
+            sections={sections}
+            onContent={applyContent}
+            onImport={() => setShowImport(true)}
+            notify={notify}
+          />
 
           <section className="panel students-panel">
             <div className="panel-heading">
@@ -730,7 +667,6 @@ export function TeacherDashboard({ user, isLiveConnected, notify, onPendingChang
           }
         />
       )}
-      {showQuestionForm && <QuestionFormModal onClose={() => setShowQuestionForm(false)} onSave={addQuestion} />}
       {showImport && room && (
         <ImportQuestionsModal examName={room.name} existingCount={questions.length} onClose={() => setShowImport(false)} onImport={importQuestions} />
       )}
@@ -950,153 +886,6 @@ function CreateRoomModal({
           </button>
           <button type="submit" className="button primary" disabled={saving}>
             <Plus size={17} /> {saving ? 'Đang tạo...' : 'Tạo phòng thi'}
-          </button>
-        </div>
-      </form>
-    </div>
-  )
-}
-
-const emptyOptions = () => ['', '', '', '']
-
-function QuestionFormModal({ onClose, onSave }: { onClose: () => void; onSave: (input: NewQuestionInput, keepOpen: boolean) => Promise<void> }) {
-  const [type, setType] = useState<QuestionType>('MULTIPLE_CHOICE')
-  const [topic, setTopic] = useState('')
-  const [prompt, setPrompt] = useState('')
-  const [points, setPoints] = useState('1')
-  const [options, setOptions] = useState<string[]>(emptyOptions)
-  const [correct, setCorrect] = useState(0)
-  const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
-
-  const updateOption = (index: number, value: string) => setOptions((prev) => prev.map((o, i) => (i === index ? value : o)))
-
-  const removeOption = (index: number) => {
-    setOptions((prev) => prev.filter((_, i) => i !== index))
-    setCorrect((c) => (c === index ? 0 : c > index ? c - 1 : c))
-  }
-
-  const save = async (keepOpen: boolean) => {
-    const texts = options.map((o) => o.trim())
-    const pointValue = Number(points.replace(',', '.'))
-    if (prompt.trim().length < 2) {
-      setError('Nội dung câu hỏi tối thiểu 2 ký tự.')
-      return
-    }
-    if (!(pointValue > 0 && pointValue <= 100)) {
-      setError('Số điểm phải lớn hơn 0 và không quá 100.')
-      return
-    }
-    if (type === 'MULTIPLE_CHOICE' && texts.some((t) => !t)) {
-      setError('Vui lòng nhập đầy đủ nội dung các phương án.')
-      return
-    }
-    setSaving(true)
-    setError('')
-    try {
-      await onSave(
-        {
-          type,
-          topic: topic.trim() || 'Tổng quát',
-          prompt: prompt.trim(),
-          points: pointValue,
-          options: type === 'ESSAY' ? [] : texts.map((text, i) => ({ text, isCorrect: i === correct, position: i })),
-        },
-        keepOpen
-      )
-      if (keepOpen) {
-        setPrompt('')
-        setOptions(emptyOptions())
-        setCorrect(0)
-      }
-    } catch (err: any) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <div className="modal-backdrop">
-      <form
-        className="modal question-modal"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void save(false)
-        }}
-      >
-        <div className="modal-heading">
-          <div>
-            <div className="section-kicker">SOẠN ĐỀ THI</div>
-            <h2>Thêm câu hỏi</h2>
-          </div>
-          <button type="button" className="icon-button" onClick={onClose}>
-            <X size={20} />
-          </button>
-        </div>
-        <div className="duration-options question-type-options" role="radiogroup" aria-label="Loại câu hỏi">
-          {(['MULTIPLE_CHOICE', 'ESSAY'] as const).map((t) => (
-            <button type="button" key={t} role="radio" aria-checked={type === t} className={type === t ? 'selected' : ''} onClick={() => setType(t)}>
-              {t === 'ESSAY' ? 'Tự luận' : 'Trắc nghiệm'}
-            </button>
-          ))}
-        </div>
-        <p className="modal-copy">
-          {type === 'ESSAY'
-            ? 'Học sinh tự viết câu trả lời. Sau khi học sinh nộp bài, bạn chấm điểm câu này ở mục Danh sách học sinh.'
-            : 'Chọn đáp án đúng bằng nút tròn bên trái. Đáp án đúng không bao giờ được gửi tới học sinh.'}
-        </p>
-        <div className="form-row">
-          <div>
-            <label>Chủ đề</label>
-            <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Ví dụ: Hàm số (để trống sẽ là Tổng quát)" />
-          </div>
-          <div className="points-field">
-            <label>Số điểm</label>
-            <input type="number" min={0.25} max={100} step={0.25} value={points} onChange={(e) => setPoints(e.target.value)} />
-          </div>
-        </div>
-        <label>Nội dung câu hỏi</label>
-        <textarea autoFocus value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Nhập nội dung câu hỏi..." />
-        {type === 'MULTIPLE_CHOICE' && <label>Các phương án</label>}
-        {type === 'MULTIPLE_CHOICE' && options.map((option, i) => (
-          <div key={i} className="option-row">
-            <input
-              type="radio"
-              name="correct-option"
-              checked={correct === i}
-              onChange={() => setCorrect(i)}
-              aria-label={`Đáp án đúng là ${String.fromCharCode(65 + i)}`}
-            />
-            <span className="option-letter">{String.fromCharCode(65 + i)}</span>
-            <input type="text" value={option} onChange={(e) => updateOption(i, e.target.value)} placeholder={`Phương án ${String.fromCharCode(65 + i)}`} />
-            {options.length > 2 && (
-              <button type="button" className="icon-button small danger" title="Xóa phương án" onClick={() => removeOption(i)}>
-                <X size={15} />
-              </button>
-            )}
-          </div>
-        ))}
-        {type === 'MULTIPLE_CHOICE' && options.length < 6 && (
-          <button type="button" className="text-link" onClick={() => setOptions((prev) => [...prev, ''])}>
-            <Plus size={14} /> Thêm phương án
-          </button>
-        )}
-        {error && (
-          <div className="error-message">
-            <ShieldAlert size={15} />
-            {error}
-          </div>
-        )}
-        <div className="modal-actions">
-          <button type="button" className="button secondary" onClick={onClose}>
-            Đóng
-          </button>
-          <button type="button" className="button secondary" disabled={saving} onClick={() => void save(true)}>
-            Lưu & thêm câu khác
-          </button>
-          <button type="submit" className="button primary" disabled={saving}>
-            <Check size={16} /> Lưu câu hỏi
           </button>
         </div>
       </form>

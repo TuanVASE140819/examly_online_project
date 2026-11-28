@@ -32,3 +32,16 @@ export const proctoringLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 })
+
+// Bản ghi âm câu Nói: đếm theo thí sinh (cả lớp dùng chung một IP qua wifi trường)
+export const recordingLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 phút
+  max: 12,
+  keyGenerator: (req) => `participant:${req.user?.sub ?? 'unknown'}`,
+  message: {
+    error: 'RATE_LIMIT_EXCEEDED',
+    message: 'Gửi bản ghi âm quá nhanh. Vui lòng thử lại sau ít giây.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+})

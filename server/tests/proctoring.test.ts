@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import request from 'supertest'
 import { createApp } from '../src/app.js'
+import { WARNING_EVENTS } from '../src/modules/proctoring/proctoring.schemas.js'
 import { prisma } from '../src/lib/prisma.js'
 import jwt from 'jsonwebtoken'
 import { env } from '../src/config/env.js'
@@ -87,7 +88,7 @@ describe('Giai đoạn 9 — Giám sát & Ghi nhận sự kiện chuyển tab (P
     expect(res.status).toBe(200)
     expect(res.body.tabWarnings).toBe(4)
     expect(vi.mocked(prisma.proctoringEvent.count).mock.calls[0][0]).toEqual({
-      where: { participantId, eventType: { in: ['TAB_HIDDEN', 'DEVTOOLS_OPEN'] } },
+      where: { participantId, eventType: { in: [...WARNING_EVENTS] } },
     })
   })
 

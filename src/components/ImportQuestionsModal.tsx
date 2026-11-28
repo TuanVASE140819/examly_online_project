@@ -124,7 +124,7 @@ export function ImportQuestionsModal({ examName, existingCount, onClose, onImpor
               <p>
                 Dòng đầu là tiêu đề cột: <b>Chủ đề</b> (không bắt buộc), <b>Câu hỏi</b>, <b>A</b>, <b>B</b>, <b>C</b>, <b>D</b> (thêm E, F nếu cần),{' '}
                 <b>Đáp án đúng</b> (ghi chữ cái A–F), <b>Điểm</b> (không bắt buộc, mặc định 1). Mỗi dòng tiếp theo là một câu hỏi; dòng để trống phương
-                án và đáp án là câu tự luận.
+                án và đáp án là câu tự luận; dòng để trống phương án nhưng ghi đáp án là câu điền từ (nhiều đáp án ngăn cách bằng <b>|</b>).
               </p>
               <button type="button" className="text-link" onClick={() => void downloadExcelTemplate()}>
                 <Download size={14} /> Tải file mẫu Excel
@@ -136,8 +136,8 @@ export function ImportQuestionsModal({ examName, existingCount, onClose, onImpor
               </strong>
               <p>
                 Mỗi câu bắt đầu bằng <b>Câu 1:</b>, phương án <b>A.</b> <b>B.</b>... Đáp án đúng: dòng <b>Đáp án: B</b>, dấu <b>*</b> trước phương án, gạch
-                chân/in đậm phương án (Word), hoặc bảng đáp án cuối file <b>Đáp án: 1A 2C 3B</b>. Câu không có phương án là câu tự luận; ghi số điểm
-                dạng <b>Câu 4 (2 điểm):</b>.
+                chân/in đậm phương án (Word), hoặc bảng đáp án cuối file <b>Đáp án: 1A 2C 3B</b>. Câu không có phương án là câu tự luận; câu không có phương án
+                nhưng có dòng <b>Đáp án: goes</b> là câu điền từ. Ghi số điểm dạng <b>Câu 4 (2 điểm):</b>.
               </p>
               <button type="button" className="text-link" onClick={downloadTextTemplate}>
                 <Download size={14} /> Tải file mẫu (.txt)
@@ -176,10 +176,19 @@ export function ImportQuestionsModal({ examName, existingCount, onClose, onImpor
                       <span className="question-number">CÂU {i + 1}</span>
                       <span className="topic-chip">{q.topic || 'Tổng quát'}</span>
                       {q.type === 'ESSAY' && <span className="type-chip">Tự luận</span>}
+                      {q.type === 'SHORT_ANSWER' && <span className="type-chip">Điền từ</span>}
                       <span className="points-chip">{formatPoints(q.points)} điểm</span>
                       <span className="muted">{q.source}</span>
                     </div>
                     <p>{q.prompt}</p>
+                    {q.type === 'SHORT_ANSWER' && (
+                      <div className="accepted-answers">
+                        <span>Đáp án chấp nhận:</span>
+                        {(q.acceptedAnswers ?? []).map((a) => (
+                          <code key={a}>{a}</code>
+                        ))}
+                      </div>
+                    )}
                     {q.type === 'MULTIPLE_CHOICE' && (
                       <ul className="question-options">
                         {q.options.map((o, j) => (

@@ -34,6 +34,26 @@ enum ParticipantStatus {
 enum QuestionType {
   MULTIPLE_CHOICE
   ESSAY
+  // Điền từ / trả lời ngắn, chấm tự động theo danh sách đáp án chấp nhận
+  SHORT_ANSWER
+  // Trả lời bằng bản ghi âm, giáo viên chấm tay
+  SPEAKING
+}
+
+// Kỹ năng của một phần trong đề (đề Tiếng Anh 4 kỹ năng)
+enum Skill {
+  // Kiến thức ngôn ngữ: ngữ âm, ngữ pháp, từ vựng
+  GENERAL
+  LISTENING
+  READING
+  WRITING
+  SPEAKING
+}
+
+enum MediaKind {
+  SECTION_AUDIO
+  SECTION_IMAGE
+  RECORDING
 }
 
 enum SubmitReason {
@@ -42,16 +62,16 @@ enum SubmitReason {
 }
 
 model User {
-  id           String        @id @default(uuid()) @db.Uuid
-  email        String        @unique
+  id                    String                 @id @default(uuid()) @db.Uuid
+  email                 String                 @unique
   // null: tài khoản tạo bằng đăng nhập Google, không có mật khẩu
-  passwordHash String?
-  displayName  String
-  role         UserRole      @default(STUDENT)
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-  ownedExams   Exam[]        @relation("ExamOwner")
-  approved     Participant[] @relation("ApprovedBy")
+  passwordHash          String?
+  displayName           String
+  role                  UserRole               @default(STUDENT)
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  ownedExams            Exam[]                 @relation("ExamOwner")
+  approved              Participant[]          @relation("ApprovedBy")
   teachingClasses       Classroom[]            @relation("ClassTeacher")
   classMemberships      ClassMember[]
   assignmentSubmissions AssignmentSubmission[]
@@ -60,50 +80,67 @@ model User {
 }
 
 model Exam {
-  id              String            @id @default(uuid()) @db.Uuid
-  ownerId         String            @db.Uuid
-  owner           User              @relation("ExamOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  title           String
-  description     String?
-  joinCode        String            @default("")
-  joinCodeHash    String            @unique
-  status          ExamStatus        @default(WAITING)
-  durationSeconds Int
-  startsAt        DateTime?
-  endsAt          DateTime?
+  id                   String            @id @default(uuid()) @db.Uuid
+  ownerId              String            @db.Uuid
+  owner                User              @relation("ExamOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  title                String
+  description          String?
+  joinCode             String            @default("")
+  joinCodeHash         String            @unique
+  status               ExamStatus        @default(WAITING)
+  durationSeconds      Int
+  startsAt             DateTime?
+  endsAt               DateTime?
   // false: chỉ nhận học sinh cùng mạng với giáo viên (IP giáo viên ghi nhận lúc khóa mạng)
-  allowExternalNetwork Boolean      @default(true)
+  allowExternalNetwork Boolean           @default(true)
   teacherNetworkIp     String?
   // Học sinh chỉ xem được điểm bài thi sau khi giáo viên công bố
-  resultsPublished     Boolean      @default(false)
+  resultsPublished     Boolean           @default(false)
   resultsPublishedAt   DateTime?
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
-  questions       Question[]
-  participants    Participant[]
-  submissions     Submission[]
-  events          ProctoringEvent[]
-  auditLogs       AuditLog[]
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  questions            Question[]
+  sections             ExamSection[]
+  media                ExamMedia[]
+  participants         Participant[]
+  submissions          Submission[]
+  events               ProctoringEvent[]
+  auditLogs            AuditLog[]
 
   @@index([ownerId, status])
   @@map("exams")
 }
 
 model Question {
-  id        String   @id @default(uuid()) @db.Uuid
-  examId    String   @db.Uuid
-  exam      Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
-  type      QuestionType @default(MULTIPLE_CHOICE)
-  topic     String   @default("Tổng quát")
-  prompt    String
-  position  Int
-  points    Float    @default(1.0)
-  createdAt DateTime @default(now())
-  options   Option[]
-  answers   Answer[]
+  id               String       @id @default(uuid()) @db.Uuid
+  examId           String       @db.Uuid
+  exam             Exam         @relation(fields: [examId], references: [id], onDelete: Cascade)
+  type             QuestionType @default(MULTIPLE_CHOICE)
+  topic            String       @default("Tổng quát")
+  prompt           String
+  position         Int
+  points           Float        @default(1.0)
+  createdAt        DateTime     @default(now())
+  options          Option[]
+  answers          Answer[]
+  // null: câu không thuộc phần nào (mọi đề tạo trước khi có tính năng chia phần)
+  sectionId        String?      @db.Uuid
+  section          ExamSection? @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  // Điền từ: các đáp án được chấp nhận, chỉ giáo viên xem được
+  acceptedAnswers  String[]     @default([])
+  // Tự luận (Viết): số từ gợi ý
+  minWords         Int?
+  maxWords         Int?
+  // Nói: thời gian chuẩn bị, thời lượng ghi âm tối đa (giây), số lần được ghi
+  prepSeconds      Int?
+  maxRecordSeconds Int?
+  maxAttempts      Int?
+  // Tiêu chí chấm tay [{ name, maxPoints }], tổng maxPoints bằng points
+  rubric           Json?
 
   @@unique([examId, position])
   @@index([examId])
+  @@index([sectionId])
   @@map("questions")
 }
 
@@ -135,6 +172,7 @@ model Participant {
   answers      Answer[]
   submission   Submission?
   events       ProctoringEvent[]
+  plays        ListeningPlay[]
 
   @@unique([examId, userId])
   @@index([examId, status])
@@ -143,17 +181,24 @@ model Participant {
 }
 
 model Answer {
-  id               String      @id @default(uuid()) @db.Uuid
-  participantId    String      @db.Uuid
-  participant      Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
-  questionId       String      @db.Uuid
-  question         Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
-  selectedOptionId String?     @db.Uuid
-  selectedOption   Option?     @relation(fields: [selectedOptionId], references: [id], onDelete: SetNull)
+  id                String      @id @default(uuid()) @db.Uuid
+  participantId     String      @db.Uuid
+  participant       Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  questionId        String      @db.Uuid
+  question          Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  selectedOptionId  String?     @db.Uuid
+  selectedOption    Option?     @relation(fields: [selectedOptionId], references: [id], onDelete: SetNull)
   // Câu tự luận: bài làm của học sinh và điểm giáo viên chấm (null = chưa chấm)
-  textAnswer       String?
-  awardedPoints    Float?
-  savedAt          DateTime    @updatedAt
+  textAnswer        String?
+  awardedPoints     Float?
+  savedAt           DateTime    @updatedAt
+  // Câu Nói: số lần đã ghi âm (bản mới thay bản cũ)
+  recordingAttempts Int         @default(0)
+  // Điểm từng tiêu chí chấm, cùng thứ tự với Question.rubric
+  rubricScores      Json?
+  // Nhận xét của giáo viên
+  feedback          String?
+  recording         ExamMedia?
 
   @@unique([participantId, questionId])
   @@map("answers")
@@ -176,9 +221,78 @@ model Submission {
   // Số câu tự luận đã làm nhưng giáo viên chưa chấm; score = null cho tới khi về 0
   pendingEssays  Int          @default(0)
   gradedAt       DateTime?
+  // Điểm từng kỹ năng [{ skill, earned, total, score, pending }]; null với đề không chia phần
+  skillScores    Json?
 
   @@index([examId, submittedAt])
   @@map("submissions")
+}
+
+// Một phần của đề thi theo kỹ năng (Nghe, Đọc, Viết, Nói, Kiến thức ngôn ngữ)
+model ExamSection {
+  id              String          @id @default(uuid()) @db.Uuid
+  examId          String          @db.Uuid
+  exam            Exam            @relation(fields: [examId], references: [id], onDelete: Cascade)
+  skill           Skill
+  title           String
+  instructions    String?
+  position        Int
+  // Bài đọc / đoạn văn dùng chung cho các câu của phần
+  passage         String?
+  // Nghe: số lượt nghe tối đa (0 = không giới hạn) và có cho tua hay không
+  maxPlays        Int             @default(2)
+  allowSeek       Boolean         @default(false)
+  // Dự phòng cho đồng hồ riêng từng phần, chưa dùng
+  durationSeconds Int?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  questions       Question[]
+  media           ExamMedia[]
+  plays           ListeningPlay[]
+
+  @@unique([examId, position])
+  @@index([examId])
+  @@map("exam_sections")
+}
+
+// Audio / ảnh của đề và bản ghi âm của thí sinh.
+// Mặc định lưu thẳng trong cơ sở dữ liệu (cột data) như tệp đính kèm bài tập; storage/storageKey
+// để dành cho kho lưu trữ ngoài (S3, Cloudflare R2) sau này.
+model ExamMedia {
+  id              String       @id @default(uuid()) @db.Uuid
+  examId          String       @db.Uuid
+  exam            Exam         @relation(fields: [examId], references: [id], onDelete: Cascade)
+  sectionId       String?      @db.Uuid
+  section         ExamSection? @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  answerId        String?      @unique @db.Uuid
+  answer          Answer?      @relation(fields: [answerId], references: [id], onDelete: Cascade)
+  kind            MediaKind
+  fileName        String
+  mimeType        String
+  size            Int
+  durationSeconds Float?
+  storage         String       @default("db")
+  storageKey      String?
+  data            Bytes?
+  createdAt       DateTime     @default(now())
+
+  @@unique([sectionId, kind])
+  @@index([examId])
+  @@map("exam_media")
+}
+
+// Số lượt nghe đã dùng của thí sinh cho một phần Nghe (máy chủ là nguồn sự thật)
+model ListeningPlay {
+  id            String      @id @default(uuid()) @db.Uuid
+  participantId String      @db.Uuid
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  sectionId     String      @db.Uuid
+  section       ExamSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  plays         Int         @default(0)
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([participantId, sectionId])
+  @@map("listening_plays")
 }
 
 model ProctoringEvent {
@@ -248,13 +362,13 @@ model Assignment {
 }
 
 model AssignmentSubmission {
-  id           String     @id @default(uuid()) @db.Uuid
-  assignmentId String     @db.Uuid
-  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
-  studentId    String     @db.Uuid
-  student      User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  id           String       @id @default(uuid()) @db.Uuid
+  assignmentId String       @db.Uuid
+  assignment   Assignment   @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  studentId    String       @db.Uuid
+  student      User         @relation(fields: [studentId], references: [id], onDelete: Cascade)
   content      String
-  submittedAt  DateTime   @default(now())
+  submittedAt  DateTime     @default(now())
   // null = chưa chấm; sau khi chấm học sinh không sửa bài được nữa
   score        Float?
   feedback     String?

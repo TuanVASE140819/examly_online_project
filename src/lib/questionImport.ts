@@ -1,6 +1,6 @@
 import type { NewQuestionInput, QuestionType } from '../api/types'
 
-// Đọc đề thi (trắc nghiệm và tự luận) từ file Excel (.xlsx), CSV, Word (.docx) hoặc văn bản (.txt) ngay trên trình duyệt.
+// Đọc đề thi (trắc nghiệm, điền từ và tự luận) từ file Excel (.xlsx), CSV, Word (.docx) hoặc văn bản (.txt) ngay trên trình duyệt.
 
 export interface ParsedQuestion {
   source: string // vị trí trong file để báo lỗi/xem trước, ví dụ "Dòng 5" hoặc "Câu 3"
@@ -8,8 +8,9 @@ export interface ParsedQuestion {
   topic: string
   prompt: string
   points: number
-  options: string[] // câu tự luận: mảng rỗng
-  correctIndex: number // câu tự luận: -1
+  options: string[] // câu tự luận / điền từ: mảng rỗng
+  correctIndex: number // câu tự luận / điền từ: -1
+  acceptedAnswers?: string[] // câu điền từ: các đáp án chấp nhận
 }
 
 export interface ParseResult {
@@ -63,6 +64,7 @@ export function toNewQuestionInput(q: ParsedQuestion): NewQuestionInput {
     prompt: q.prompt,
     points: q.points,
     options: q.options.map((text, i) => ({ text, isCorrect: i === q.correctIndex, position: i })),
+    ...(q.type === 'SHORT_ANSWER' ? { acceptedAnswers: q.acceptedAnswers ?? [] } : {}),
   }
 }
 
@@ -208,9 +210,9 @@ function parseRows(rows: string[][]): Omit<ParseResult, 'format'> {
   })
   optionCols.sort((a, b) => a.letter.localeCompare(b.letter))
 
-  // Không có cột phương án lẫn cột đáp án: file chỉ gồm câu tự luận
+  // Không có cột phương án: file chỉ gồm câu tự luận (không ghi đáp án) và câu điền từ (có ghi đáp án)
   const hasOptions = optionCols.length >= 2
-  if (!hasOptions && answerCol >= 0) errors.push('Thiếu cột phương án. Cần ít nhất 2 cột A, B (tối đa đến F).')
+  if (optionCols.length === 1) errors.push('Thiếu cột phương án. Cần ít nhất 2 cột A, B (tối đa đến F).')
   if (hasOptions && answerCol < 0) errors.push('Thiếu cột "Đáp án đúng".')
   if (errors.length) return { questions, errors }
 
@@ -225,7 +227,9 @@ function parseRows(rows: string[][]): Omit<ParseResult, 'format'> {
     lastTopic = topic
     const options = optionCols.map((o) => ({ letter: o.letter, text: cell(o.col) }))
     const correctLetter = resolveAnswer(cell(answerCol), options)
-    const draft = { source, topic, prompt: cell(promptCol), options, correctLetter, answerRaw: cell(answerCol), pointsRaw: cell(pointsCol) }
+    // Dòng không có phương án nhưng có đáp án: câu điền từ, đáp án là nội dung ô "Đáp án đúng"
+    const acceptedRaw = options.some((o) => o.text) ? undefined : cell(answerCol)
+    const draft = { source, topic, prompt: cell(promptCol), options, correctLetter, answerRaw: cell(answerCol), acceptedRaw, pointsRaw: cell(pointsCol) }
     const result = finalize(draft)
     if (typeof result === 'string') errors.push(result)
     else questions.push(result)
@@ -253,6 +257,8 @@ const NUMBERED_RE = /^(\d+)\s*[.)]\s+/
 const OPTION_START_RE = /^\*?\s*[a-f]\s*[.)]/
 const OPTION_MARK_RE = /(^|\s)(\*?)\s*([a-f])\s*[.)]\s*(\*?)/g
 const ANSWER_RE = /^(?:dap an(?: dung)?|answer|d\/a)\s*[:.\-]?\s*\(?([a-f])\)?\s*\.?$/
+// Câu điền từ (không có phương án): "Đáp án: goes" hoặc nhiều đáp án "Đáp án: library | the library"
+const ANSWER_TEXT_RE = /^(?:dap an(?: dung)?|answer|d\/a)\s*:\s*\S/
 const ANSWER_HEADING_RE = /^(?:bang )?(?:dap an|answer key|answers)\s*[:.]?$/
 const ANSWER_PAIR_RE = /(\d+)\s*[-.:)]?\s*([a-f])(?![a-z])/g
 const TOPIC_RE = /^(?:chu de|topic|phan|chuong)\s*(?:[0-9ivx]+)?\s*[:.\-]\s*/
@@ -274,6 +280,8 @@ interface Draft {
   options: DraftOption[]
   correctLetter?: string | null
   answerRaw?: string
+  // Câu điền từ: đáp án chấp nhận, nhiều đáp án ngăn cách bằng "|"
+  acceptedRaw?: string
   pointsRaw?: string
 }
 
@@ -326,6 +334,12 @@ function parseLines(lines: SourceLine[]): Omit<ParseResult, 'format'> {
     }
     if ((inAnswerKey && pairs.length) || (/^(?:dap an|answer)/.test(f) && pairs.length >= 2)) {
       pairs.forEach((p) => answerKey.set(Number(p[1]), p[2]!.toUpperCase()))
+      continue
+    }
+
+    // Câu chưa có phương án mà gặp dòng đáp án: câu điền từ, lấy nguyên văn phần sau dấu ":"
+    if (current && !current.options.length && ANSWER_TEXT_RE.test(f)) {
+      current.acceptedRaw = text.slice(text.indexOf(':') + 1).trim()
       continue
     }
 
@@ -428,6 +442,13 @@ function finalize(draft: Draft): ParsedQuestion | string {
   if (points === null) return `${source}: số điểm "${draft.pointsRaw}" không hợp lệ (cần lớn hơn 0 và tối đa 100).`
 
   const filled = draft.options.filter((o) => o.text.trim())
+  // Không có phương án nhưng có đáp án: câu điền từ
+  if (!filled.length && draft.acceptedRaw?.trim()) {
+    const acceptedAnswers = Array.from(new Set(draft.acceptedRaw.split('|').map((a) => a.trim()).filter(Boolean)))
+    if (acceptedAnswers.length > 10) return `${source}: tối đa 10 đáp án chấp nhận.`
+    if (acceptedAnswers.some((a) => a.length > 300)) return `${source}: đáp án chấp nhận quá dài (tối đa 300 ký tự).`
+    return { source, type: 'SHORT_ANSWER', topic: draft.topic.trim(), prompt, points, options: [], correctIndex: -1, acceptedAnswers }
+  }
   // Không có phương án và không ghi đáp án: câu tự luận
   if (!filled.length && !draft.correctLetter && !draft.answerRaw) {
     return { source, type: 'ESSAY', topic: draft.topic.trim(), prompt, points, options: [], correctIndex: -1 }

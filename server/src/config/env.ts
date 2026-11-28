@@ -16,6 +16,13 @@ const envSchema = z.object({
   FRONTEND_DIST: z.string().optional(),
   // Project ID của Firebase để xác minh đăng nhập Google; để trống thì tắt đăng nhập Google
   FIREBASE_PROJECT_ID: z.string().optional(),
+  // Đề 4 kỹ năng: giới hạn dung lượng (byte) của audio đề, ảnh minh hoạ và bản ghi âm của thí sinh.
+  // Media lưu trong Postgres nên giữ nhỏ để không đầy dung lượng database.
+  MAX_AUDIO_BYTES: z.coerce.number().int().positive().default(15 * 1024 * 1024),
+  MAX_IMAGE_BYTES: z.coerce.number().int().positive().default(3 * 1024 * 1024),
+  MAX_RECORDING_BYTES: z.coerce.number().int().positive().default(3 * 1024 * 1024),
+  // Nơi lưu media: hiện chỉ hỗ trợ "db" (cột bytea trong Postgres)
+  STORAGE_DRIVER: z.enum(['db']).default('db'),
 })
 
 const parsed = envSchema.safeParse(process.env)

@@ -11,6 +11,9 @@ export async function downloadExcelTemplate() {
     ['Toán', 'Số nào là số nguyên tố?', '4', '6', '7', '9', '', '', 'C', 1],
     // Để trống phương án và đáp án: câu tự luận
     ['Toán', 'Giải thích vì sao 7 là số nguyên tố.', '', '', '', '', '', '', '', 2],
+    // Để trống phương án nhưng ghi đáp án: câu điền từ (nhiều đáp án ngăn cách bằng |)
+    ['Tiếng Anh', 'Complete: She ___ (go) to school every day.', '', '', '', '', '', '', 'goes', 1],
+    ['Tiếng Anh', 'Where does Tom work?', '', '', '', '', '', '', 'library | the library | at the library', 1],
   ]
   await writeExcelFile([header, ...rows], {
     columns: [{ width: 14 }, { width: 48 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 12 }, { width: 12 }, { width: 13 }, { width: 8 }],
@@ -36,6 +39,13 @@ A. 6     B. 8     C. 9     D. 12
 Đáp án: C
 
 Câu 4 (2 điểm): Giải thích vì sao 7 là số nguyên tố.
+
+Chủ đề: Tiếng Anh
+Câu 5: Complete: She ___ (go) to school every day.
+Đáp án: goes
+
+Câu 6: Where does Tom work?
+Đáp án: library | the library | at the library
 `
 
 export function downloadTextTemplate() {

@@ -376,3 +376,72 @@
     "tabWarnings": 1
   }
   ```
+
+---
+
+## 7. Đề 4 kỹ năng Nghe – Nói – Đọc – Viết
+
+Đề có thể chia thành các **phần** (`ExamSection`), mỗi phần thuộc một kỹ năng: `GENERAL` (Kiến thức ngôn ngữ), `LISTENING`, `READING`, `WRITING`, `SPEAKING`. Câu không thuộc phần nào (`sectionId = null`) hiển thị trước, dưới nhóm "Câu hỏi chung"; mọi đề tạo trước khi có tính năng này giữ nguyên cách hoạt động.
+
+Mọi thao tác sửa đề (phần, câu hỏi, tệp) chỉ được khi kỳ thi ở `DRAFT` / `WAITING`, nếu không trả `409 INVALID_EXAM_STATE`.
+
+### 7.1. Kiểu câu hỏi
+
+| `type` | Phần dùng được | Trường riêng | Chấm |
+|---|---|---|---|
+| `MULTIPLE_CHOICE` | Kiến thức ngôn ngữ, Nghe, Đọc (và câu chung) | `options` (2–6, đúng 1 đáp án) | Tự động |
+| `SHORT_ANSWER` | Kiến thức ngôn ngữ, Nghe, Đọc, Viết (và câu chung) | `acceptedAnswers` (1–10 chuỗi) | Tự động; giáo viên ghi đè được |
+| `ESSAY` | Kiến thức ngôn ngữ, Đọc, Viết (và câu chung) | `minWords`, `maxWords`, `rubric` | Tay |
+| `SPEAKING` | Chỉ phần Nói | `prepSeconds` (0–300, mặc định 30), `maxRecordSeconds` (10–300, mặc định 60), `maxAttempts` (1–5, mặc định 2), `rubric` | Tay |
+
+- `rubric`: `[{ "name": "Phát âm", "maxPoints": 0.5 }, ...]`, tối đa 6 tiêu chí, **tổng `maxPoints` phải bằng `points`**.
+- Câu điền từ so khớp sau khi chuẩn hoá: Unicode NFC, nháy cong `’` → `'`, gộp khoảng trắng, không phân biệt hoa thường, bỏ `. , ! ? ; :` ở cuối.
+- Sai kiểu câu so với kỹ năng của phần: `400 QUESTION_TYPE_NOT_ALLOWED`.
+
+### 7.2. Giáo viên: phần thi
+
+| Method | Path | Body / ghi chú |
+|---|---|---|
+| POST | `/api/v1/exams/:examId/sections` | `{ skill, title, instructions?, passage?, maxPlays?=2, allowSeek?=false }` → `201 { section }` |
+| PATCH | `/api/v1/exams/:examId/sections/:sectionId` | `{ title?, instructions?, passage?, maxPlays?, allowSeek? }` (không đổi được `skill`) |
+| DELETE | `/api/v1/exams/:examId/sections/:sectionId` | Xoá phần cùng câu hỏi và tệp của phần |
+| PUT | `/api/v1/exams/:examId/sections/order` | `{ sectionIds: [...] }` đủ và đúng các phần của đề, nếu không `400 INVALID_ORDER` |
+| PUT | `/api/v1/exams/:examId/sections/:sectionId/audio?name=&duration=` | Thân yêu cầu là nội dung tệp (nhị phân). Chỉ phần Nghe (`400 AUDIO_NOT_ALLOWED`). `.mp3 .m4a .wav .ogg`, kiểm tra chữ ký tệp (`415 UNSUPPORTED_FILE`), tối đa `MAX_AUDIO_BYTES` (`413 PAYLOAD_TOO_LARGE`). Thay tệp cũ |
+| PUT | `/api/v1/exams/:examId/sections/:sectionId/image?name=` | `.png .jpg .jpeg .webp`, tối đa `MAX_IMAGE_BYTES` |
+| DELETE | `/api/v1/exams/:examId/sections/:sectionId/audio` và `/image` | |
+| GET | `/api/v1/exams/:examId/media/:mediaId` | Tải audio/ảnh của đề hoặc bản ghi âm của học sinh (nhị phân) |
+
+`section` trả về: `{ id, skill, title, instructions, passage, position, maxPlays, allowSeek, audio, image }`, trong đó `audio`/`image` là `{ id, kind, fileName, mimeType, size, durationSeconds, createdAt }` hoặc `null`.
+
+### 7.3. Giáo viên: câu hỏi
+
+| Method | Path | Ghi chú |
+|---|---|---|
+| GET | `/api/v1/exams/:examId/questions` | `{ questions, sections }`, câu hỏi theo thứ tự hiển thị |
+| POST | `/api/v1/exams/:examId/questions` | Thêm `sectionId` và các trường theo kiểu câu (mục 7.1) |
+| PATCH | `/api/v1/exams/:examId/questions/:questionId` | Gửi lại toàn bộ nội dung câu; đổi `sectionId` thì câu xuống cuối phần mới |
+| PUT | `/api/v1/exams/:examId/questions/order` | `{ questionIds: [...] }` toàn bộ câu của đề theo thứ tự mới |
+| POST | `/api/v1/exams/:examId/start` | Thêm kiểm tra `400 SECTION_INCOMPLETE` (`details.problems`): phần chưa có câu hỏi, phần Nghe chưa có audio, phần Đọc chưa có bài đọc hoặc ảnh |
+
+### 7.4. Học sinh (participant token)
+
+| Method | Path | Ghi chú |
+|---|---|---|
+| GET | `/api/v1/exams/my-status` | `exam.skills`: kỹ năng của các phần (phòng chờ nhắc kiểm tra loa / micro) |
+| GET | `/api/v1/exams/:examId/student-questions` | Thêm `sections` (`playsUsed`, `audio: { mediaId, mimeType, size, durationSeconds }`, `image: { mediaId, mimeType }`) và các trường `sectionId, minWords, maxWords, prepSeconds, maxRecordSeconds, maxAttempts`. **Không** có `acceptedAnswers`, `rubric`, `isCorrect` |
+| GET | `/api/v1/submissions/current` | Thêm `recordings: { [questionId]: { mediaId, durationSeconds, mimeType, attemptsUsed } }` và `plays: { [sectionId]: số lượt đã nghe }` |
+| PUT | `/api/v1/submissions/current/answers/:questionId` | Câu điền từ gửi `textAnswer` (tối đa 300 ký tự, `400 ANSWER_TOO_LONG`); câu Nói trả `400 INVALID_ANSWER` |
+| POST | `/api/v1/submissions/current/sections/:sectionId/plays` | Dùng 1 lượt nghe → `{ playsUsed, maxPlays, remaining }` (`remaining = null` khi không giới hạn). Hết lượt: `409 PLAYS_EXHAUSTED` |
+| PUT | `/api/v1/submissions/current/answers/:questionId/recording?duration=` | Thân yêu cầu là bản ghi âm (WebM, Ogg, MP4/M4A, WAV; nhận diện theo nội dung), tối đa `MAX_RECORDING_BYTES`. Mỗi lần gửi tính 1 lượt ghi, bản mới thay bản cũ → `201 { recording: { mediaId, durationSeconds, mimeType, size, attemptsUsed, maxAttempts } }`. Lỗi: `400 INVALID_DURATION`, `400 RECORDING_TOO_LONG`, `409 ATTEMPTS_EXHAUSTED`, `409 ALREADY_SUBMITTED`, `409 EXAM_TIMEOUT`. Giới hạn 12 lần / phút / thí sinh |
+| GET | `/api/v1/submissions/current/media/:mediaId` | Audio/ảnh của đề khi kỳ thi `ACTIVE` và bản ghi âm của chính mình; tệp không thuộc quyền xem trả `404 MEDIA_NOT_FOUND` |
+| POST | `/api/v1/proctoring/events` | Thêm `eventType: "LARGE_PASTE"` (dán đoạn dài vào bài viết), có tính vào lượt cảnh báo |
+
+### 7.5. Chấm điểm
+
+- `PUT /api/v1/exams/:examId/participants/:participantId/answers/:questionId/grade`
+  - Body: `{ "points": 1.5 }` hoặc `{ "rubricScores": [0.5, 0.5, 0.25, 0.5] }`, kèm `"feedback"` (không bắt buộc).
+  - Nhận câu `ESSAY`, `SPEAKING` và `SHORT_ANSWER` (ghi đè điểm chấm tự động). Câu trắc nghiệm: `400 NOT_ESSAY`.
+  - Điểm tiêu chí vượt mức hoặc sai số tiêu chí: `400 RUBRIC_MISMATCH`. Câu bỏ trống / không có bản ghi: `400 EMPTY_ANSWER`.
+- `GET /api/v1/exams/:examId/participants/:participantId/submission` thêm `sections` và với mỗi câu: `sectionId, acceptedAnswers, minWords, maxWords, maxRecordSeconds, rubric`, `answer.rubricScores, answer.feedback, answer.recording, answer.autoCorrect`.
+- `submission.pendingEssays` = số câu chờ chấm tay (tự luận và Nói). `correctCount / totalQuestions` = số câu tự chấm đúng / tổng số câu tự chấm (trắc nghiệm và điền từ).
+- `submission.skillScores` (đề chia phần): `[{ skill, earned, total, score, pending }]`, `score` thang 10, `null` khi kỹ năng còn câu chờ chấm. Học sinh chỉ thấy sau khi giáo viên công bố điểm (kể cả trong `GET /api/v1/me/grades`).
