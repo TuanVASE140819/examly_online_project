@@ -313,6 +313,27 @@ export class ExamsService {
     return { exam: updated ?? exam }
   }
 
+  // Xóa phòng thi (không xóa được khi đang diễn ra). Dữ liệu liên quan xóa theo cascade.
+  static async deleteExam(userId: string, role: UserRole, examId: string) {
+    const exam = await prisma.exam.findUnique({ where: { id: examId }, select: { id: true, ownerId: true, status: true } })
+    if (!exam) {
+      throw new AppError(404, 'EXAM_NOT_FOUND', 'Không tìm thấy kỳ thi.')
+    }
+
+    if (role !== UserRole.ADMIN && exam.ownerId !== userId) {
+      throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền xóa kỳ thi này.')
+    }
+
+    if (exam.status === ExamStatus.ACTIVE) {
+      throw new AppError(409, 'EXAM_ACTIVE', 'Không thể xóa phòng thi đang diễn ra. Hãy kết thúc kỳ thi trước.')
+    }
+
+    clearAutoFinish(examId)
+    await prisma.exam.delete({ where: { id: examId } })
+
+    return { deleted: true, examId }
+  }
+
   // Công bố (hoặc ẩn lại) điểm cho học sinh. Chỉ công bố sau khi kỳ thi kết thúc để
   // học sinh nộp sớm không biết điểm khi bạn cùng phòng vẫn đang làm bài.
   static async publishResults(userId: string, role: UserRole, examId: string, published: boolean) {

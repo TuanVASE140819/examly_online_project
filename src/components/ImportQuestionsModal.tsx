@@ -19,9 +19,11 @@ interface Props {
   existingCount: number
   onClose: () => void
   onImport: (questions: NewQuestionInput[], replace: boolean) => Promise<void>
+  // Khi nhập vào một phần thi (ví dụ phần Nghe): mọi câu gắn vào phần đó và luôn thêm vào cuối
+  section?: { id: string; label: string }
 }
 
-export function ImportQuestionsModal({ examName, existingCount, onClose, onImport }: Props) {
+export function ImportQuestionsModal({ examName, existingCount, onClose, onImport, section }: Props) {
   const [fileName, setFileName] = useState('')
   const [parsing, setParsing] = useState(false)
   const [result, setResult] = useState<ParseResult | null>(null)
@@ -52,7 +54,8 @@ export function ImportQuestionsModal({ examName, existingCount, onClose, onImpor
     setImporting(true)
     setError('')
     try {
-      await onImport(questions.map(toNewQuestionInput), replace)
+      const inputs = questions.map(toNewQuestionInput).map((q) => (section ? { ...q, sectionId: section.id } : q))
+      await onImport(inputs, section ? false : replace)
     } catch (err: any) {
       setError(err.message)
       setImporting(false)
@@ -65,14 +68,21 @@ export function ImportQuestionsModal({ examName, existingCount, onClose, onImpor
         <div className="modal-heading">
           <div>
             <div className="section-kicker">NHẬP ĐỀ TỪ FILE</div>
-            <h2>Tạo đề thi từ file</h2>
+            <h2>{section ? `Nhập câu hỏi vào phần ${section.label}` : 'Tạo đề thi từ file'}</h2>
           </div>
           <button type="button" className="icon-button" onClick={onClose}>
             <X size={20} />
           </button>
         </div>
         <p className="modal-copy">
-          Phòng <strong>{examName}</strong>. Hỗ trợ Excel (.xlsx), CSV, Word (.docx) và văn bản (.txt). File được đọc ngay trên trình duyệt để bạn
+          {section ? (
+            <>
+              Phần <strong>{section.label}</strong> của phòng <strong>{examName}</strong>. Câu hỏi trong file sẽ được thêm vào cuối phần này.
+            </>
+          ) : (
+            <>Phòng <strong>{examName}</strong>.</>
+          )}{' '}
+          Hỗ trợ Excel (.xlsx), CSV, Word (.docx) và văn bản (.txt). File được đọc ngay trên trình duyệt để bạn
           xem trước, chỉ khi bấm nhập thì câu hỏi mới được lưu vào đề.
         </p>
 
@@ -204,7 +214,7 @@ export function ImportQuestionsModal({ examName, existingCount, onClose, onImpor
                 ))}
               </ol>
             )}
-            {existingCount > 0 && questions.length > 0 && (
+            {!section && existingCount > 0 && questions.length > 0 && (
               <div className="mode-options">
                 <label className={!replace ? 'selected' : ''}>
                   <input type="radio" name="import-mode" checked={!replace} onChange={() => setReplace(false)} />

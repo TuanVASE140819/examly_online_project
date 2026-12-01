@@ -65,6 +65,15 @@ export class ExamsController {
     }
   }
 
+  static async deleteExam(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await ExamsService.deleteExam(req.user!.sub, req.user!.role, req.params['examId']!)
+      return res.json(result)
+    } catch (err) {
+      next(err)
+    }
+  }
+
   static async finishExam(req: Request, res: Response, next: NextFunction) {
     try {
       const result = await ExamsService.finishExam(req.user!.sub, req.user!.role, req.params['examId']!)

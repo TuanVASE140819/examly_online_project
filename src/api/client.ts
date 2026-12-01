@@ -312,6 +312,10 @@ class ApiClient {
     return mapExam(res.exam)
   }
 
+  async deleteExam(examId: string): Promise<void> {
+    await this.request(`/exams/${examId}`, { method: 'DELETE' }, 'user')
+  }
+
   // Công bố (true) hoặc ẩn lại (false) điểm bài kiểm tra cho học sinh
   async publishExamResults(examId: string, published: boolean): Promise<boolean> {
     const res = await this.request<{ exam: { resultsPublished: boolean } }>(`/exams/${examId}/results`, {

@@ -73,7 +73,7 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
   const [page, setPage] = useState<StudentPage>(() => (api.getParticipantToken() ? 'loading' : 'join'))
   const [session, setSession] = useState<StudentSession | null>(null)
   const [joinClass, setJoinClass] = useState('')
-  const [joinCode, setJoinCode] = useState('')
+  const [joinCode, setJoinCode] = useState('EXAM-')
   const [joinError, setJoinError] = useState('')
   const [joining, setJoining] = useState(false)
   const [opening, setOpening] = useState(false)
@@ -490,7 +490,11 @@ export function StudentPortal({ user, notify, onPageChange, devtoolsOpen }: Prop
             </label>
             <div className="input-with-icon">
               <BookOpenCheck size={17} />
-              <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase())} placeholder="Ví dụ: EXAM-123" />
+              <input
+                value={joinCode}
+                onChange={(e) => setJoinCode('EXAM-' + e.target.value.toUpperCase().replace(/^EXAM-?/, ''))}
+                placeholder="EXAM-123"
+              />
             </div>
             {joinError && (
               <div className="error-message">
