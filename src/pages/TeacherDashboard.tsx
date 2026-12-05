@@ -77,6 +77,7 @@ export function TeacherDashboard({ user, isLiveConnected, notify, onPendingChang
   const [showCreate, setShowCreate] = useState(false)
   const [showImport, setShowImport] = useState(false)
   const [confirmFinish, setConfirmFinish] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [grading, setGrading] = useState<Student | null>(null)
   const [busy, setBusy] = useState(false)
   // Chỉ dùng để render lại mỗi giây cho đồng hồ đếm ngược
@@ -347,6 +348,24 @@ export function TeacherDashboard({ user, isLiveConnected, notify, onPendingChang
     }
   }
 
+  const deleteRoom = async () => {
+    if (!room) return
+    setBusy(true)
+    try {
+      await api.deleteExam(room.id)
+      const remaining = exams.filter((e) => e.id !== room.id)
+      setExams(remaining)
+      setExamId(remaining[0]?.id ?? null)
+      setConfirmDelete(false)
+      if (!remaining.length) setShowCreate(true)
+      notify(`Đã xóa phòng thi ${room.code}.`)
+    } catch (err: any) {
+      notify(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const decide = async (participantId: string, decision: 'APPROVED' | 'REJECTED' | 'PENDING') => {
     if (!room) return
     try {
@@ -561,17 +580,22 @@ export function TeacherDashboard({ user, isLiveConnected, notify, onPendingChang
                     <Play size={15} /> Bắt đầu kỳ thi
                   </button>
                 ) : room.status === 'ended' ? (
-                  <button className={`button ${room.resultsPublished ? 'secondary' : 'primary'}`} disabled={busy} onClick={togglePublish}>
-                    {room.resultsPublished ? (
-                      <>
-                        <EyeOff size={14} /> Ẩn điểm
-                      </>
-                    ) : (
-                      <>
-                        <Eye size={14} /> Công bố điểm
-                      </>
-                    )}
-                  </button>
+                  <>
+                    <button className={`button ${room.resultsPublished ? 'secondary' : 'primary'}`} disabled={busy} onClick={togglePublish}>
+                      {room.resultsPublished ? (
+                        <>
+                          <EyeOff size={14} /> Ẩn điểm
+                        </>
+                      ) : (
+                        <>
+                          <Eye size={14} /> Công bố điểm
+                        </>
+                      )}
+                    </button>
+                    <button className="button danger" disabled={busy} onClick={() => setConfirmDelete(true)}>
+                      <Trash2 size={14} /> Xóa phòng thi
+                    </button>
+                  </>
                 ) : (
                   <button className="button secondary" disabled>
                     <Flag size={14} /> {examStatusLabels[room.status]}
@@ -669,6 +693,27 @@ export function TeacherDashboard({ user, isLiveConnected, notify, onPendingChang
       )}
       {showImport && room && (
         <ImportQuestionsModal examName={room.name} existingCount={questions.length} onClose={() => setShowImport(false)} onImport={importQuestions} />
+      )}
+      {confirmDelete && room && (
+        <div className="modal-backdrop">
+          <div className="modal submit-modal">
+            <div className="submit-icon danger">
+              <Trash2 size={22} />
+            </div>
+            <h2>Xóa phòng thi {room.code}?</h2>
+            <p>
+              Phòng thi, câu hỏi, bài làm và điểm của <strong>{room.name}</strong> sẽ bị xóa vĩnh viễn. Thao tác này không thể hoàn tác.
+            </p>
+            <div className="modal-actions">
+              <button className="button secondary" onClick={() => setConfirmDelete(false)}>
+                Hủy
+              </button>
+              <button className="button danger" disabled={busy} onClick={deleteRoom}>
+                Xóa phòng thi
+              </button>
+            </div>
+          </div>
+        </div>
       )}
       {confirmFinish && (
         <div className="modal-backdrop">

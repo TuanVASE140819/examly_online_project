@@ -5,6 +5,7 @@ import type { NewQuestionInput, Room, SectionInput, TeacherExamContent, TeacherQ
 import { EmptyState } from '../common'
 import { formatPoints } from '../../lib/format'
 import { countWords, formatClock, questionTypeLabels, skillLabels } from '../../lib/skills'
+import { ImportQuestionsModal } from '../ImportQuestionsModal'
 import { ExamPreview } from './ExamPreview'
 import { MediaUploader } from './MediaUploader'
 import { QuestionFormModal } from './QuestionFormModal'
@@ -37,6 +38,7 @@ type QuestionForm = { initial: TeacherQuestion | null; sectionId: string | null 
 export function ExamContentPanel({ room, editable, questions, sections, onContent, onImport, notify }: Props) {
   const [questionForm, setQuestionForm] = useState<QuestionForm | null>(null)
   const [sectionForm, setSectionForm] = useState<{ initial: TeacherSection | null } | null>(null)
+  const [sectionImport, setSectionImport] = useState<TeacherSection | null>(null)
   const [preview, setPreview] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -338,6 +340,20 @@ export function ExamContentPanel({ room, editable, questions, sections, onConten
         />
       )}
       {sectionForm && <SectionFormModal initial={sectionForm.initial} onClose={() => setSectionForm(null)} onSave={saveSection} />}
+      {sectionImport && (
+        <ImportQuestionsModal
+          examName={room.name}
+          existingCount={questions.filter((q) => q.sectionId === sectionImport.id).length}
+          section={{ id: sectionImport.id, label: skillLabels[sectionImport.skill] }}
+          onClose={() => setSectionImport(null)}
+          onImport={async (inputs) => {
+            const created = await api.importQuestions(room.id, inputs, false)
+            onContent(await api.getTeacherQuestions(room.id))
+            setSectionImport(null)
+            notify(`Đã nhập ${created.length} câu hỏi vào phần ${skillLabels[sectionImport.skill]}.`)
+          }}
+        />
+      )}
       {preview && <ExamPreview examId={room.id} examName={room.name} questions={questions} sections={sections} onClose={() => setPreview(false)} />}
     </section>
   )
